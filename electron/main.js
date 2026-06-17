@@ -14,6 +14,12 @@ const { autoUpdater } = require("electron-updater");
 
 const isDev = !app.isPackaged;
 const CONFIG_PATH = path.join(app.getPath("userData"), "config.json");
+
+// Small launch log (kept with the app's data) for support/debugging.
+const LOG = path.join(app.getPath("userData"), "launch.log");
+function log(msg) {
+  try { fs.appendFileSync(LOG, `[${new Date().toISOString()}] ${msg}\n`); } catch { /* ignore */ }
+}
 // Standalone server location: repo/.next/standalone in dev, resources/standalone packaged.
 const SERVER_DIR = isDev
   ? path.join(__dirname, "..", ".next", "standalone")
@@ -176,10 +182,13 @@ ipcMain.handle("save-file", async (_e, { defaultName, content }) => {
 
 app.whenReady().then(async () => {
   const cfg = loadConfig();
+  log(`launch packaged=${app.isPackaged} name=${app.getName()} userData=${app.getPath("userData")} config=${CONFIG_PATH} exists=${fs.existsSync(CONFIG_PATH)} keyLen=${(cfg.apiKey || "").length} serverJs=${SERVER_JS} serverExists=${fs.existsSync(SERVER_JS)}`);
   if (!cfg.apiKey) {
+    log("branch=onboarding (no key)");
     // genuinely first run — no saved key
     showOnboarding();
   } else {
+    log("branch=launchApp (key found)");
     // We HAVE a saved key. A startup failure here is NOT a missing key, so we
     // retry rather than dropping the user back to the setup screen.
     win = createWindow();
@@ -189,7 +198,9 @@ app.whenReady().then(async () => {
       try {
         await launchApp(cfg);
         started = true;
-      } catch {
+        log(`launchApp ok (attempt ${i + 1})`);
+      } catch (e) {
+        log(`launchApp FAILED (attempt ${i + 1}): ${String(e).slice(0, 200)}`);
         if (serverProc) { try { serverProc.kill(); } catch { /* ignore */ } serverProc = null; }
         await new Promise((r) => setTimeout(r, 1500));
       }
