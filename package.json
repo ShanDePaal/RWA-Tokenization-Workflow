@@ -1,6 +1,6 @@
 {
   "name": "tokenforge",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "TokenForge — multi-agent real-world-asset tokenization workflow",
   "main": "electron/main.js",
@@ -10,7 +10,7 @@
     "start": "next start",
     "setup": "node scripts/setup.mjs",
     "lint": "next lint",
-    "desktop:build": "next build && node scripts/prepare-standalone.mjs",
+    "desktop:build": "node scripts/clean-build.mjs && next build && node scripts/prepare-standalone.mjs",
     "desktop:dev": "npm run desktop:build && electron .",
     "dist": "npm run desktop:build && electron-builder"
   },
