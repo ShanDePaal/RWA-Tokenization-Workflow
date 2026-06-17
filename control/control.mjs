@@ -143,8 +143,14 @@ function startTunnel() {
 }
 
 async function startApp() {
-  if (await portUp(APP_PORT)) return;
-  spawnDetached("node", ["node_modules/next/dist/bin/next", "start", "-p", String(APP_PORT)]);
+  // start the app server only if it isn't already up
+  if (!(await portUp(APP_PORT))) {
+    spawnDetached("node", ["node_modules/next/dist/bin/next", "start", "-p", String(APP_PORT)]);
+  }
+  // (re)establish the tunnel deterministically — kill any stragglers, start fresh
+  await killProc("cloudflared");
+  await killProc("ngrok");
+  await new Promise((r) => setTimeout(r, 800));
   startTunnel();
 }
 
