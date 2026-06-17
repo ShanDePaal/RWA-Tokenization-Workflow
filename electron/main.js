@@ -46,7 +46,7 @@ function freePort() {
   });
 }
 
-function waitForServer(p, timeoutMs = 20000) {
+function waitForServer(p, timeoutMs = 90000) {
   const start = Date.now();
   return new Promise((resolve, reject) => {
     const tick = () => {
@@ -177,14 +177,31 @@ ipcMain.handle("save-file", async (_e, { defaultName, content }) => {
 app.whenReady().then(async () => {
   const cfg = loadConfig();
   if (!cfg.apiKey) {
+    // genuinely first run — no saved key
     showOnboarding();
   } else {
+    // We HAVE a saved key. A startup failure here is NOT a missing key, so we
+    // retry rather than dropping the user back to the setup screen.
     win = createWindow();
     win.loadFile(path.join(__dirname, "loading.html"));
-    try {
-      await launchApp(cfg);
-    } catch {
-      win.loadFile(path.join(__dirname, "onboarding.html"));
+    let started = false;
+    for (let i = 0; i < 3 && !started; i++) {
+      try {
+        await launchApp(cfg);
+        started = true;
+      } catch {
+        if (serverProc) { try { serverProc.kill(); } catch { /* ignore */ } serverProc = null; }
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+    }
+    if (!started) {
+      await dialog.showMessageBox(win, {
+        type: "error",
+        title: "TokenForge",
+        message: "Couldn't start the local engine.",
+        detail: "Your settings are saved. Please close and reopen TokenForge. If it keeps happening, restart your computer.",
+        buttons: ["OK"],
+      });
     }
   }
   // background update check shortly after launch
