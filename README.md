@@ -1,96 +1,102 @@
 # RWA Tokenization Workflow
 
-Control dashboard for a multi-agent real-world-asset tokenization pipeline. Clone it
-anywhere, run it, and drive the whole operation from one private interface.
+A multi-agent system that takes a real-world property and runs it end-to-end
+through tokenization — analysis, strategy, legal/SPV structuring, tokenomics,
+smart-contract + frontend + backend code, testing, a security gate, deployment,
+and final validation — all driven from one dark, Vercel-clean web dashboard.
 
-## Stack
-
-- **Next.js 15** (App Router) + **React 19** + **TypeScript**
-- **Tailwind CSS** — dark, Vercel-clean, rich dashboard
-- Cookie-based login (HMAC-signed session, credentials in `.env.local`)
+Every agent runs on **Claude**. You host it on **your own machine**, plug in
+**your own API key**, and flip it **on/off** from a local Control Panel — no
+terminal, no cloud bill.
 
 ## Quick start
 
 ```bash
+git clone https://github.com/ShanDePaal/RWA-Tokenization-Workflow.git
+cd RWA-Tokenization-Workflow
 npm install
-cp .env.local.example .env.local   # then edit the values
-npm run dev                        # http://localhost:3000
+npm run setup          # creates .env.local with a random session secret
+# → open .env.local, set ANTHROPIC_API_KEY + DASHBOARD_USER/PASSWORD
+npm run build
+npm run control        # opens http://localhost:4000 — click Start
 ```
 
-Sign in with the `DASHBOARD_USER` / `DASHBOARD_PASSWORD` you set in `.env.local`.
+Then open the live URL the Control Panel shows, log in, and run the workflow.
+Requires **Node 20+** and a key from <https://console.anthropic.com>.
 
-## Dashboard tabs
+## The Control Panel (your on/off switch)
 
-| Tab | What it does |
-| --- | --- |
-| **Pipeline** | Live view of every agent, statuses, loop counts, global elapsed timer. "Start run" simulates a pass until the orchestration backend is wired in. |
-| **Tokenomics** | Live token-economics model with the same red-flag checks the Tokenomics Agent runs. |
-| **Property** | Property inputs the Property Analyst and Tokenization Specialist work from, with cap-rate / LTV snapshot. |
-| **Alerts** | Proactive flags from the Master Operations Manager, with intervention controls. |
+`npm run control` (or the **RWA Control Panel** desktop shortcut on Windows)
+opens `http://localhost:4000`:
+
+- **Start** — launches the production server + public tunnel, shows the live URL
+- **Stop** — takes the site offline
+- **Rebuild & start** — after you change code
+
+It runs as its own local process so it can turn the app back **on** after a Stop.
+
+**Windows** — make it one double-click + auto-start on login:
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install-shortcuts.ps1
+```
+**macOS / Linux** — `bash control/launch-control.sh` (or just `npm run control`).
+
+## A permanent public URL
+
+By default the tunnel is **Cloudflare quick** — zero setup, but the URL changes
+each Start. For a stable name, set `TUNNEL_PROVIDER` in `.env.local`:
+
+| Provider | Permanent? | Needs |
+| --- | --- | --- |
+| `cloudflare-quick` (default) | no | nothing |
+| `ngrok` | yes | free ngrok account → free static domain + authtoken |
+| `cloudflare-named` | yes | Cloudflare account + a domain you own |
+| `none` | — | local only |
+
+See `.env.local.example` for the exact variables. Install the matching binary
+(`cloudflared` or `ngrok`) and it's picked up from PATH automatically.
 
 ## The agent pipeline
 
 ```
-Agent 0   Master Operations Manager   (oversight — watches everything, reports to you)
-Agent 1   Property Investment Analyst
-Agent 1.5 Tokenization Specialist     (approval gate — you confirm strategy)
-Agent 2   Legal Compliance      ┐ collaborate
-Agent 3   Business Development   ┘ (drafts SPV + offering docs)
-Agent 3.5 Tokenomics             (loops until math confirmed)
-          ┌──────────┬──────────┐  simultaneous handoff
-       SC Team    FE Team    BE Team   (coder ↔ auditor loops, Ponytail Ultra)
+Agent 0   Master Operations Manager   (oversight)
+Agent 1   Property Investment Analyst                         [Haiku 4.5]
+Agent 1.5 Tokenization Specialist     (your approval gate)    [Opus 4.8]
+Agent 2   Legal Compliance   ┐ collaborate                    [Opus 4.8]
+Agent 3   Business Development┘ (SPV + offering docs)          [Sonnet 4.6]
+Agent 3.5 Tokenomics          (loops until math confirmed)    [Opus 4.8]
+          ┌──────────┬──────────┐  parallel
+       SC Team    FE Team    BE Team   (coder↔auditor loops)  [Opus / Sonnet]
           └──────────┴──────────┘
-          Test Team               (mock env, routes bugs back)
-          SC Auditor — Gate       (one-pass independent security audit)
-Agent 8   Deployment Agent        (Sepolia → verify → mainnet)
-Agent 9   Final Validation        (pipeline audit + investor sanity + Sepolia mock txn)
+          Test Team                                           [Sonnet 4.6]
+          Independent SC Auditor   (one-pass security gate)   [Opus 4.8]
+Agent 8   Deployment            (Sepolia → mainnet)           [Sonnet 4.6]
+Agent 9   Final Validation      (+ mock Sepolia txn)          [Opus 4.8]
 ```
 
-The full definition lives in [`lib/agents.ts`](lib/agents.ts).
+Each agent uses the most cost-appropriate model (`lib/orchestration/roles.ts`).
+The Tokenization Specialist pauses the run for your approval. Set `CLAUDE_MODEL`
+to pin every agent to one model (e.g. Haiku) for a cheap dry run.
 
-## Ponytail
+## Using the dashboard
 
-The three coding teams run under [Ponytail](https://github.com/DietrichGebert/ponytail)
-**Ultra** mode (code minimalism). Each team's auditor — and the independent SC Auditor
-gate — is briefed that minimal, one-liner patterns are intentional and should be judged
-on correctness, not verbosity.
+1. **Property** tab → fill details → Save inputs
+2. **Tokenomics** tab → set numbers (autosaves; red-flag panel goes green)
+3. **Pipeline** tab → Start run → approve at Agent 1.5 → expand agents for output
+4. **Alerts** tab → live Master Manager flags
+5. **? button** (bottom-right) → Claude-powered help chatbot
 
-## Roadmap
+## Stack
 
-The orchestration engine (`lib/orchestration/engine.ts`) and per-agent knowledge
-system (`lib/knowledge.ts`) are wired in. `runStage()` in the engine is the seam
-where live Claude agent executors plug in next.
+Next.js 16 · React 19 · TypeScript · Tailwind · Anthropic SDK · cookie/HMAC auth.
+Generated code targets Solidity + Hardhat + Foundry, React/Next.js, Node.js,
+and the ERC-3643 (T-REX) token standard. Coding teams run under
+[Ponytail](https://github.com/DietrichGebert/ponytail) Ultra (code minimalism).
 
-## Claude integration
+## Cost & security
 
-Set `ANTHROPIC_API_KEY` in `.env.local` and every agent runs live, plus each
-agent's knowledge feed refreshes via Claude web search (cached 6h per domain).
-Without a key, the dashboard serves the seeded June 2026 snapshot.
-
-### Per-agent model selection
-
-Each agent uses the most cost-appropriate model for its job (`lib/orchestration/roles.ts`):
-
-| Model | Agents |
-| --- | --- |
-| **Opus 4.8** | Tokenization Specialist, Legal, Tokenomics, Smart Contract team, SC Audit gate, Final Validation — high-stakes reasoning & security |
-| **Sonnet 4.6** | Business Dev, Frontend, Backend, Test, Deployment, knowledge refresh — solid mid-tier work |
-| **Haiku 4.5** | Property Analyst — structured first-pass analysis |
-
-Set `CLAUDE_MODEL` to force-pin every agent to one model (cost control / testing);
-`KNOWLEDGE_MODEL` overrides just the news refresh.
-
-### RTK — token optimization (optional dev tool)
-
-[RTK](https://github.com/rtk-ai/rtk) compresses CLI command output (60–90% fewer
-tokens) before it reaches an AI coding assistant. It's wired into this repo
-(`CLAUDE.md`, `.rtk/filters.toml`) and, on the dev machine, as a global Claude
-Code hook. It's a **development** aid — it does not affect the deployed app or the
-agents' API calls. Install the binary from the RTK releases page; a fresh clone
-runs fine without it.
-
-## Security
-
-- `.env.local` is gitignored — never commit credentials.
-- Session cookies are HMAC-signed, `httpOnly`, and `secure` in production.
-- Rotate `SESSION_SECRET` and the dashboard password before any real deployment.
+- A full run makes a live Claude call per agent (more with audit loops) — **real
+  money**. Pin `CLAUDE_MODEL=claude-haiku-4-5` to test cheaply.
+- The public URL is gated only by your dashboard login — use a strong
+  `DASHBOARD_PASSWORD` and keep the URL private.
+- `.env.local` holds your secrets and is gitignored. Never commit it.
