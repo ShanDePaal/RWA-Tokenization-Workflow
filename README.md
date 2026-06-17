@@ -57,10 +57,17 @@ on correctness, not verbosity.
 
 ## Roadmap
 
-This repo is the **interface / control plane**. The next phase wires the agent
-orchestration engine behind it (replace the client-side simulation in
-`components/PipelineView.tsx` and the sample feed in `components/AlertsPanel.tsx`
-with live data).
+The orchestration engine (`lib/orchestration/engine.ts`) and per-agent knowledge
+system (`lib/knowledge.ts`) are wired in. `runStage()` in the engine is the seam
+where live Claude agent executors plug in next.
+
+## Claude integration
+
+Set `ANTHROPIC_API_KEY` in `.env.local` and each agent's knowledge feed refreshes
+**live** via Claude (`claude-opus-4-8` by default, with web search) instead of the
+dated snapshot. Results are cached per domain for 6 hours so expanding agents in
+the dashboard doesn't re-bill a search each time. Override the model with
+`CLAUDE_MODEL`. Without a key, the dashboard serves the seeded June 2026 snapshot.
 
 ## Security
 

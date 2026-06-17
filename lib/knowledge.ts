@@ -234,39 +234,33 @@ export type AgentKnowledge = {
   label: string;
   asOf: string;
   items: NewsItem[];
-  live: boolean; // true if fetched from a live provider, false if seed snapshot
+  live: boolean; // true if fetched live via Claude, false if seed snapshot
 };
 
-// Pluggable live refresh. Configure NEWS_API_URL + NEWS_API_KEY to enable.
-// Expected response shape: { items: NewsItem[] }
-async function fetchLive(topics: string[]): Promise<NewsItem[] | null> {
-  const base = process.env.NEWS_API_URL;
-  const key = process.env.NEWS_API_KEY;
-  if (!base || !key) return null;
-  try {
-    const res = await fetch(base, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-      body: JSON.stringify({ topics }),
-      cache: "no-store",
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
-    return Array.isArray(data?.items) ? (data.items as NewsItem[]) : null;
-  } catch {
-    return null;
-  }
-}
+// Cache live results per domain so each dashboard expand doesn't trigger a new
+// (billed) web search. Refreshes after TTL.
+const TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
+const cache = new Map<Domain, { at: number; items: NewsItem[] }>();
 
 export async function refreshAgentKnowledge(agentId: string): Promise<AgentKnowledge> {
   const domain = AGENT_DOMAIN[agentId];
   const d = DOMAINS[domain];
-  const live = await fetchLive(d.topics);
-  return {
-    domain,
-    label: d.label,
-    asOf: live ? new Date().toISOString().slice(0, 10) : KNOWLEDGE_AS_OF,
-    items: live ?? d.seed,
-    live: !!live,
-  };
+
+  const cached = cache.get(domain);
+  if (cached && Date.now() - cached.at < TTL_MS) {
+    return { domain, label: d.label, asOf: new Date(cached.at).toISOString().slice(0, 10), items: cached.items, live: true };
+  }
+
+  // Lazy import avoids loading the SDK when no key is configured.
+  const { hasClaude, fetchNewsViaClaude } = await import("./claude");
+  if (hasClaude()) {
+    const live = await fetchNewsViaClaude(d.label, d.topics);
+    if (live && live.length) {
+      cache.set(domain, { at: Date.now(), items: live });
+      return { domain, label: d.label, asOf: new Date().toISOString().slice(0, 10), items: live, live: true };
+    }
+  }
+
+  // Fall back to the seeded snapshot.
+  return { domain, label: d.label, asOf: KNOWLEDGE_AS_OF, items: d.seed, live: false };
 }
