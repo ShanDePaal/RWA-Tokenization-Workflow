@@ -1,0 +1,64 @@
+// Server-side store for the property + tokenomics inputs the dashboard collects.
+// Executors read these to ground each agent's work in the real deal.
+
+export type WorkflowInputs = {
+  property: {
+    name: string;
+    type: string;
+    location: string;
+    jurisdiction: string;
+    valuation: number;
+    annualIncome: number;
+    existingDebt: number;
+    ownership: string;
+    titleStatus: string;
+    investorTarget: string;
+    notes: string;
+  };
+  tokenomics: {
+    assetValue: number;
+    tokenSupply: number;
+    tokenPrice: number;
+    annualRent: number;
+    platformFeePct: number;
+    mgmtFeePct: number;
+    ownerRetainPct: number;
+  };
+};
+
+let INPUTS: WorkflowInputs = {
+  property: {
+    name: "Greenhouse Business Park",
+    type: "Commercial",
+    location: "",
+    jurisdiction: "US — Delaware",
+    valuation: 5_000_000,
+    annualIncome: 350_000,
+    existingDebt: 0,
+    ownership: "Sole owner",
+    titleStatus: "Clear",
+    investorTarget: "Accredited",
+    notes: "",
+  },
+  tokenomics: {
+    assetValue: 5_000_000,
+    tokenSupply: 1_000_000,
+    tokenPrice: 5,
+    annualRent: 350_000,
+    platformFeePct: 2,
+    mgmtFeePct: 8,
+    ownerRetainPct: 20,
+  },
+};
+
+export function getInputs(): WorkflowInputs {
+  return INPUTS;
+}
+
+export function setInputs(patch: Partial<WorkflowInputs>): WorkflowInputs {
+  INPUTS = {
+    property: { ...INPUTS.property, ...(patch.property || {}) },
+    tokenomics: { ...INPUTS.tokenomics, ...(patch.tokenomics || {}) },
+  };
+  return INPUTS;
+}

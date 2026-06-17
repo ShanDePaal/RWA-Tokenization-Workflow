@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 type Inputs = {
   assetValue: number;
@@ -80,6 +80,18 @@ function Stat({
 export default function TokenomicsPanel() {
   const [v, setV] = useState<Inputs>(DEFAULTS);
   const set = (k: keyof Inputs) => (n: number) => setV((p) => ({ ...p, [k]: n }));
+
+  // Debounced autosave so the orchestration engine uses the latest numbers.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      fetch("/api/inputs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tokenomics: v }),
+      }).catch(() => {});
+    }, 600);
+    return () => clearTimeout(t);
+  }, [v]);
 
   // --- derived math (the checks the Tokenomics Agent runs) ---
   const impliedValuation = v.tokenSupply * v.tokenPrice;

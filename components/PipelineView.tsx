@@ -8,12 +8,15 @@ type StageRun = {
   startedAt: number | null;
   completedAt: number | null;
   loops: number;
+  output?: string;
+  note?: string;
 };
 type RunState = {
   id: string | null;
   startedAt: number | null;
   phase: "idle" | "running" | "awaiting-approval" | "complete" | "aborted";
   stages: Record<string, StageRun>;
+  live?: boolean;
 };
 
 async function post(action: string) {
@@ -46,16 +49,16 @@ export default function PipelineView() {
     load();
   }, [load]);
 
-  // drive ticks + elapsed while running
+  // poll while the engine drives itself
   useEffect(() => {
     if (timer.current) clearInterval(timer.current);
-    if (state?.phase === "running") {
-      timer.current = setInterval(async () => setState(await post("tick")), 1500);
+    if (state?.phase === "running" || state?.phase === "awaiting-approval") {
+      timer.current = setInterval(load, 2000);
     }
     return () => {
       if (timer.current) clearInterval(timer.current);
     };
-  }, [state?.phase]);
+  }, [state?.phase, load]);
 
   useEffect(() => {
     const t = setInterval(() => {
@@ -207,6 +210,19 @@ function AgentRow({ stage, run }: { stage: Stage; run: StageRun }) {
               {stage.team.members.map((m) => (
                 <span key={m} className="text-[11px] border border-border rounded px-1.5 py-0.5 text-muted-light">{m}</span>
               ))}
+            </div>
+          )}
+
+          {/* live agent output */}
+          {run.output && (
+            <div className="rounded-lg border border-border bg-bg p-3 mb-3">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[11px] font-medium text-muted-light">Agent output</span>
+                {run.note && <span className="text-[10px] text-muted">{run.note}</span>}
+              </div>
+              <pre className="text-[11px] text-muted-light leading-relaxed whitespace-pre-wrap font-sans max-h-72 overflow-y-auto">
+                {run.output}
+              </pre>
             </div>
           )}
 

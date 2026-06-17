@@ -141,7 +141,14 @@ export default function PropertyPanel() {
           </p>
         </div>
         <button
-          onClick={() => setSaved(true)}
+          onClick={async () => {
+            await fetch("/api/inputs", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ property: p }),
+            });
+            setSaved(true);
+          }}
           className="rounded-lg bg-accent hover:bg-accent-hover text-white text-sm font-medium px-4 py-2 transition-colors"
         >
           {saved ? "Saved ✓" : "Save inputs"}

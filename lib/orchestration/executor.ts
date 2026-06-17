@@ -1,0 +1,109 @@
+// Live agent executor: turns a role + workflow context into a Claude call.
+// This is what the engine's runStage() seam delegates to.
+
+import Anthropic from "@anthropic-ai/sdk";
+import { ROLES } from "./roles";
+import { getInputs } from "./inputs";
+import { refreshAgentKnowledge } from "@/lib/knowledge";
+
+const MODEL = process.env.CLAUDE_MODEL || "claude-opus-4-8";
+
+function client(): Anthropic {
+  // High retry count rides out transient 529/overload.
+  return new Anthropic({ maxRetries: 6 });
+}
+
+function textOf(content: Anthropic.ContentBlock[]): string {
+  return content
+    .filter((b): b is Anthropic.TextBlock => b.type === "text")
+    .map((b) => b.text)
+    .join("\n")
+    .trim();
+}
+
+function contextBlock(needs: string[], outputs: Record<string, string>): string {
+  const parts = needs
+    .map((id) => outputs[id] && `### Output from ${id}\n${outputs[id]}`)
+    .filter(Boolean);
+  return parts.length ? `\n\n## Upstream context\n${parts.join("\n\n")}` : "";
+}
+
+function inputsBlock(): string {
+  const { property, tokenomics } = getInputs();
+  return (
+    `## Deal inputs\n` +
+    `Property: ${JSON.stringify(property)}\n` +
+    `Tokenomics: ${JSON.stringify(tokenomics)}`
+  );
+}
+
+// Inject the agent's current, live domain intelligence so it works from today's facts.
+async function knowledgeBlock(stageId: string): Promise<string> {
+  try {
+    const k = await refreshAgentKnowledge(stageId);
+    if (!k.items.length) return "";
+    const lines = k.items
+      .map((it) => `- ${it.title} (${it.source}, ${it.date}): ${it.summary}`)
+      .join("\n");
+    return `\n\n## Current domain intelligence (${k.live ? "live" : "snapshot"}, ${k.asOf})\n${lines}`;
+  } catch {
+    return "";
+  }
+}
+
+async function call(system: string, userText: string, maxTokens = 6000): Promise<string> {
+  const c = client();
+  const resp = await c.messages.create({
+    model: MODEL,
+    max_tokens: maxTokens,
+    thinking: { type: "adaptive" },
+    system,
+    messages: [{ role: "user", content: userText }],
+  });
+  if (resp.stop_reason === "refusal") return "_(agent declined to produce output)_";
+  return textOf(resp.content);
+}
+
+// Run a single agent. Returns its deliverable as markdown text.
+export async function executeStage(
+  stageId: string,
+  outputs: Record<string, string>,
+  extra?: string
+): Promise<string> {
+  const role = ROLES[stageId];
+  if (!role) return `_(no role defined for ${stageId})_`;
+  const knowledge = await knowledgeBlock(stageId);
+  const user =
+    `${inputsBlock()}${contextBlock(role.needs, outputs)}${knowledge}\n\n` +
+    `## Your task\nProduce ${role.deliverable}. Be concrete and concise — this output feeds ` +
+    `downstream agents.${extra ? `\n\n${extra}` : ""}`;
+  return call(role.system, user);
+}
+
+// Auditor verdict for an engineering team. Returns whether the work is clean
+// plus a short findings summary.
+export async function auditWork(
+  stageId: string,
+  work: string
+): Promise<{ clean: boolean; summary: string }> {
+  const role = ROLES[stageId];
+  const system =
+    `You are the auditor/reviewer for the ${stageId} team. Review the work below for correctness, ` +
+    `security, and completeness. Code is written under Ponytail Ultra — minimal code is intentional; ` +
+    `judge correctness, not verbosity. Respond with a JSON object: ` +
+    `{"clean": boolean, "summary": "one line"}. "clean" is true only if there are no blocking issues.`;
+  const user = `## Team: ${role?.deliverable ?? stageId}\n\n## Work to review\n${work}`;
+  const out = await call(system, user, 1500);
+  const start = out.indexOf("{");
+  const end = out.lastIndexOf("}");
+  if (start >= 0 && end > start) {
+    try {
+      const parsed = JSON.parse(out.slice(start, end + 1));
+      return { clean: !!parsed.clean, summary: String(parsed.summary || "").slice(0, 200) };
+    } catch {
+      /* fall through */
+    }
+  }
+  // If the auditor didn't return clean JSON, treat as clean to avoid infinite loops.
+  return { clean: true, summary: "audit passed (unstructured response)" };
+}

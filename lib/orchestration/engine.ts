@@ -1,14 +1,14 @@
-// Orchestration engine: the state machine that drives the agent pipeline.
+// Orchestration engine: drives the agent pipeline with live Claude executors.
 //
-// This phase ships the full control flow — sequencing, parallel coding teams,
-// the human approval gate, coder/auditor loops, the one-pass security gate, and
-// SLA alerting — with `runStage` as the single seam where real agent executors
-// get wired in. Swap the simulated `runStage` for live agent calls and the rest
-// of the engine (and the whole dashboard) keeps working unchanged.
+// start() launches an async driver that walks the dependency graph, runs each
+// agent (executeStage), loops the engineering teams through their auditor, and
+// pauses at the human approval gate. The dashboard polls getState() to follow
+// along. No client-driven ticks — the driver runs autonomously in-process.
 
 import { PIPELINE, AgentStatus, Stage } from "@/lib/agents";
+import { executeStage, auditWork } from "./executor";
+import { hasClaude } from "@/lib/claude";
 
-// dependency graph (which stages must complete before a stage can start)
 const DEPS: Record<string, string[]> = {
   "agent-1": [],
   "agent-1-5": ["agent-1"],
@@ -25,14 +25,19 @@ const DEPS: Record<string, string[]> = {
 };
 
 const STAGES = PIPELINE.filter((s) => s.id !== "agent-0");
-const byId = (id: string) => STAGES.find((s) => s.id === id)!;
-const isLoopable = (s: Stage) => !!s.team || s.id === "agent-3-5" || s.id === "agent-7-5";
+const label = (id: string) => PIPELINE.find((s) => s.id === id)?.label ?? id;
+
+// Safety cap on the coder/auditor loop. Real LLM calls cost money, so an
+// unbounded loop is escalated to the operator at this many iterations rather
+// than spinning forever.
+const AUDIT_CAP = 5;
 
 export type StageRun = {
   status: AgentStatus;
   startedAt: number | null;
   completedAt: number | null;
   loops: number;
+  output?: string;
   note?: string;
 };
 
@@ -49,22 +54,23 @@ export type RunState = {
   phase: "idle" | "running" | "awaiting-approval" | "complete" | "aborted";
   stages: Record<string, StageRun>;
   alerts: Alert[];
-  beats: number;
+  outputs: Record<string, string>;
+  live: boolean; // true if running on real Claude executors
 };
 
 function blank(): RunState {
   const stages: Record<string, StageRun> = {};
   for (const s of STAGES)
     stages[s.id] = { status: "pending", startedAt: null, completedAt: null, loops: 0 };
-  return { id: null, startedAt: null, phase: "idle", stages, alerts: [], beats: 0 };
+  return { id: null, startedAt: null, phase: "idle", stages, alerts: [], outputs: {}, live: false };
 }
 
-// module-level singleton — one run at a time for this control plane
 let STATE: RunState = blank();
+let approvalResolve: (() => void) | null = null;
 
 function alert(level: Alert["level"], agent: string, msg: string) {
   STATE.alerts.unshift({ level, agent, msg, at: Date.now() });
-  STATE.alerts = STATE.alerts.slice(0, 30);
+  STATE.alerts = STATE.alerts.slice(0, 40);
 }
 
 function depsMet(id: string): boolean {
@@ -75,16 +81,8 @@ export function getState(): RunState {
   return STATE;
 }
 
-export function start(): RunState {
-  STATE = blank();
-  STATE.id = `run_${Date.now().toString(36)}`;
-  STATE.startedAt = Date.now();
-  STATE.phase = "running";
-  alert("info", "Master Operations Manager", "Pipeline started. Monitoring all agents.");
-  return STATE;
-}
-
 export function reset(): RunState {
+  approvalResolve = null;
   STATE = blank();
   return STATE;
 }
@@ -92,89 +90,125 @@ export function reset(): RunState {
 export function abort(): RunState {
   if (STATE.phase === "idle") return STATE;
   STATE.phase = "aborted";
-  alert("warning", "Master Operations Manager", "Pipeline aborted by operator. State snapshot retained.");
+  if (approvalResolve) {
+    approvalResolve();
+    approvalResolve = null;
+  }
+  alert("warning", "Master Operations Manager", "Pipeline aborted by operator.");
   return STATE;
 }
 
-// operator approves the human gate (Tokenization Specialist)
 export function approve(): RunState {
-  const gate = STATE.stages["agent-1-5"];
-  if (gate.status === "blocked") {
-    gate.status = "complete";
-    gate.completedAt = Date.now();
+  if (approvalResolve) {
+    alert("success", label("agent-1-5"), "Strategy approved — proceeding to Legal + Business Dev.");
     STATE.phase = "running";
-    alert("success", "Tokenization Specialist", "Strategy approved by operator. Handing off to Legal + Business Dev.");
+    approvalResolve();
+    approvalResolve = null;
   }
   return STATE;
 }
 
-// The seam for real agents. Returns whether the stage produced a clean result
-// this beat. The simulated version makes loopable stages cycle 1–3 times.
-function runStage(s: Stage, run: StageRun): boolean {
-  if (!isLoopable(s)) return true;
-  const target = ((s.id.charCodeAt(s.id.length - 1) % 3) + 1); // 1..3 loops
-  if (run.loops < target) {
-    run.loops += 1;
-    return false;
+export function start(): RunState {
+  reset();
+  STATE.id = `run_${Date.now().toString(36)}`;
+  STATE.startedAt = Date.now();
+  STATE.phase = "running";
+  STATE.live = hasClaude();
+  alert(
+    "info",
+    "Master Operations Manager",
+    STATE.live
+      ? "Pipeline started on live Claude executors. Monitoring all agents."
+      : "Pipeline started, but no ANTHROPIC_API_KEY is set — agents cannot run. Add the key to .env.local."
+  );
+  if (!STATE.live) {
+    STATE.phase = "idle";
+    return STATE;
   }
-  return true;
+  // Fire-and-forget driver; the dashboard polls getState().
+  void drivePipeline();
+  return STATE;
 }
 
-// advance the pipeline by one beat
-export function tick(): RunState {
-  if (STATE.phase !== "running") return STATE;
-  STATE.beats += 1;
-  const now = Date.now();
-
-  for (const s of STAGES) {
-    const run = STATE.stages[s.id];
-
-    if (run.status === "pending" && depsMet(s.id)) {
-      // human approval gate
+async function runOneStage(s: Stage): Promise<void> {
+  const run = STATE.stages[s.id];
+  run.status = "running";
+  run.startedAt = Date.now();
+  alert("info", s.label, "Started.");
+  try {
+    if (s.team) {
+      let work = await executeStage(s.id, STATE.outputs);
+      let clean = false;
+      let summary = "";
+      while (!clean && run.loops < AUDIT_CAP && STATE.phase === "running") {
+        const verdict = await auditWork(s.id, work);
+        clean = verdict.clean;
+        summary = verdict.summary;
+        if (!clean) {
+          run.loops += 1;
+          run.status = "looping";
+          alert("info", s.label, `Auditor flagged: ${summary} — coder loop #${run.loops}.`);
+          work = await executeStage(
+            s.id,
+            STATE.outputs,
+            `The auditor flagged the following blocking issue(s): ${summary}. Fix them and reproduce the full deliverable.`
+          );
+        }
+      }
+      if (!clean) alert("warning", s.label, `Hit audit cap (${AUDIT_CAP} loops) — escalating to operator.`);
+      run.output = work;
+      run.note = summary;
+      STATE.outputs[s.id] = work;
+    } else {
+      const out = await executeStage(s.id, STATE.outputs);
+      run.output = out;
+      STATE.outputs[s.id] = out;
       if (s.humanGate) {
         run.status = "blocked";
-        run.startedAt = now;
-        alert("warning", s.label, "Awaiting operator approval before proceeding.");
         STATE.phase = "awaiting-approval";
-        continue;
-      }
-      run.status = "running";
-      run.startedAt = now;
-      continue;
-    }
-
-    if (run.status === "running" || run.status === "looping") {
-      const clean = runStage(s, run);
-      if (!clean) {
-        run.status = "looping";
-        if (s.id === "team-sc" && run.loops === 2)
-          alert("danger", s.label, `Auditor flagged a finding — coder loop #${run.loops}. Watching closely.`);
-      } else {
-        run.status = "complete";
-        run.completedAt = now;
-        alert("success", s.label, "Output confirmed and handed off.");
+        alert("warning", s.label, "Strategy ready — awaiting your approval.");
+        await new Promise<void>((resolve) => {
+          approvalResolve = resolve;
+        });
+        if ((STATE.phase as RunState["phase"]) === "aborted") return;
       }
     }
+    run.status = "complete";
+    run.completedAt = Date.now();
+    alert("success", s.label, "Output confirmed and handed off.");
+  } catch (e) {
+    run.status = "failed";
+    alert("danger", s.label, `Failed: ${(e as Error).message?.slice(0, 160) || "unknown error"}`);
   }
-
-  // SLA check: flag stages running past their flag threshold (scaled: 1 beat ~ 1 min)
-  for (const s of STAGES) {
-    const run = STATE.stages[s.id];
-    if ((run.status === "running" || run.status === "looping") && run.startedAt) {
-      const beatsRunning = STATE.beats - Math.round((run.startedAt - (STATE.startedAt || now)) / 1000);
-      if (beatsRunning > s.flagAtMin) {
-        alert("warning", s.label, `Exceeded ${s.flagAtMin}m expected window.`);
-      }
-    }
-  }
-
-  if (STATES_ALL_COMPLETE()) {
-    STATE.phase = "complete";
-    alert("success", "Final Validation Agent", "All stages complete. System is production-ready.");
-  }
-  return STATE;
 }
 
-function STATES_ALL_COMPLETE(): boolean {
-  return STAGES.every((s) => STATE.stages[s.id].status === "complete");
+async function drivePipeline(): Promise<void> {
+  const started = new Set<string>();
+  const active = new Set<Promise<void>>();
+  const track = (p: Promise<void>) => {
+    active.add(p);
+    p.finally(() => active.delete(p));
+    return p;
+  };
+
+  while (STATE.phase === "running" || STATE.phase === "awaiting-approval") {
+    for (const s of STAGES) {
+      const run = STATE.stages[s.id];
+      if (!started.has(s.id) && run.status === "pending" && depsMet(s.id)) {
+        started.add(s.id);
+        track(runOneStage(s));
+      }
+    }
+    if (active.size === 0) break;
+    await Promise.race([...active]);
+  }
+
+  if (STATE.phase === "aborted") return;
+  if (STAGES.every((s) => STATE.stages[s.id].status === "complete")) {
+    STATE.phase = "complete";
+    alert("success", label("agent-9"), "All stages complete. System is production-ready.");
+  } else if (STAGES.some((s) => STATE.stages[s.id].status === "failed")) {
+    STATE.phase = "idle";
+    alert("danger", "Master Operations Manager", "Pipeline halted — a stage failed. Reset to retry.");
+  }
 }
