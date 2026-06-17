@@ -9,6 +9,7 @@ import AlertsPanel from "./AlertsPanel";
 import HackerDashboard from "./HackerDashboard";
 import SystemCheck from "./SystemCheck";
 import ChatHelp from "./ChatHelp";
+import Logo from "./Logo";
 
 type Tab = "pipeline" | "buildroom" | "property" | "documents" | "tokenomics" | "alerts" | "system";
 
@@ -55,9 +56,7 @@ export default function Dashboard() {
       <header className="border-b border-border bg-panel/60 backdrop-blur sticky top-0 z-10">
         <div className="mx-auto max-w-7xl px-6 h-14 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-border bg-bg">
-              <span className="text-accent text-sm font-semibold">T</span>
-            </div>
+            <Logo size={26} />
             <span className="text-sm font-medium">TokenForge</span>
             <span className="text-xs text-muted border border-border rounded-md px-2 py-0.5">
               RWA tokenization
