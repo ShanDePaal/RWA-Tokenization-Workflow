@@ -135,9 +135,11 @@ async function runOneStage(s: Stage): Promise<void> {
   run.status = "running";
   run.startedAt = Date.now();
   alert("info", s.label, "Started.");
+  // live-stream the agent's output into run.output as it's generated
+  const live = (partial: string) => { run.output = partial; };
   try {
     if (s.team) {
-      let work = await executeStage(s.id, STATE.outputs);
+      let work = await executeStage(s.id, STATE.outputs, live);
       let clean = false;
       let summary = "";
       while (!clean && run.loops < AUDIT_CAP && STATE.phase === "running") {
@@ -151,6 +153,7 @@ async function runOneStage(s: Stage): Promise<void> {
           work = await executeStage(
             s.id,
             STATE.outputs,
+            live,
             `The auditor flagged the following blocking issue(s): ${summary}. Fix them and reproduce the full deliverable.`
           );
         }
@@ -160,7 +163,7 @@ async function runOneStage(s: Stage): Promise<void> {
       run.note = summary;
       STATE.outputs[s.id] = work;
     } else {
-      const out = await executeStage(s.id, STATE.outputs);
+      const out = await executeStage(s.id, STATE.outputs, live);
       run.output = out;
       STATE.outputs[s.id] = out;
       if (s.humanGate) {

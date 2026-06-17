@@ -9,7 +9,6 @@
     "build": "next build",
     "start": "next start",
     "setup": "node scripts/setup.mjs",
-    "control": "node control/control.mjs",
     "lint": "next lint",
     "desktop:build": "next build && node scripts/prepare-standalone.mjs",
     "desktop:dev": "npm run desktop:build && electron .",

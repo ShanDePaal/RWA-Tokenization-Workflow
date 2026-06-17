@@ -20,8 +20,12 @@ USING IT: (1) Property tab — fill details, click Save inputs. (2) Documents ta
 files (appraisals, leases, deeds, legal opinions) as PDF/image/text; their text is extracted and fed
 to the analysis, legal, business-dev, tokenomics, and validation agents. (3) Tokenomics tab — set token
 supply, price, fees; it autosaves and the red-flag panel turns green when sound. (4) Pipeline tab —
-click Start run; approve at Agent 1.5; expand any agent row to read its live output. (5) Alerts tab —
-live flags from the Master Manager.
+click Start run; approve at Agent 1.5; expand any agent row to read its live output. (5) Build Room tab —
+a live "hacker" view: multiple terminal screens streaming the coding teams' output (smart contract,
+frontend, backend, test, auditor, final validation) as it's generated, plus a system log. (6) Alerts
+tab — live flags from the Master Manager.
+
+This is a desktop app that runs entirely on the user's own machine using their own Anthropic API key.
 
 MODELS: each agent uses an optimized model — Opus 4.8 for high-stakes reasoning/security (Specialist,
 Legal, Tokenomics, Smart Contract team, audit gate, Final Validation), Sonnet 4.6 for mid-tier (Business

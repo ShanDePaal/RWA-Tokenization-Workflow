@@ -7,12 +7,14 @@ import TokenomicsPanel from "./TokenomicsPanel";
 import PropertyPanel from "./PropertyPanel";
 import DocumentsPanel from "./DocumentsPanel";
 import AlertsPanel from "./AlertsPanel";
+import HackerDashboard from "./HackerDashboard";
 import ChatHelp from "./ChatHelp";
 
-type Tab = "pipeline" | "property" | "documents" | "tokenomics" | "alerts";
+type Tab = "pipeline" | "buildroom" | "property" | "documents" | "tokenomics" | "alerts";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "pipeline", label: "Pipeline" },
+  { id: "buildroom", label: "Build Room" },
   { id: "property", label: "Property" },
   { id: "documents", label: "Documents" },
   { id: "tokenomics", label: "Tokenomics" },
@@ -75,6 +77,7 @@ export default function Dashboard() {
       {/* content */}
       <main className="flex-1 mx-auto w-full max-w-7xl px-6 py-8">
         {tab === "pipeline" && <PipelineView />}
+        {tab === "buildroom" && <HackerDashboard />}
         {tab === "property" && <PropertyPanel />}
         {tab === "documents" && <DocumentsPanel />}
         {tab === "tokenomics" && <TokenomicsPanel />}

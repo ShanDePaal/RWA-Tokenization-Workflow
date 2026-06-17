@@ -60,9 +60,31 @@ async function call(
   model: string,
   system: string,
   userText: string,
-  maxTokens = 6000
+  maxTokens = 6000,
+  onDelta?: (full: string) => void
 ): Promise<string> {
   const c = client();
+  // Stream when a delta callback is provided (powers the live "build room"
+  // screens); otherwise a plain request.
+  if (onDelta) {
+    const stream = c.messages.stream({
+      model,
+      max_tokens: maxTokens,
+      thinking: { type: "adaptive" },
+      system,
+      messages: [{ role: "user", content: userText }],
+    });
+    let acc = "";
+    for await (const event of stream) {
+      if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
+        acc += event.delta.text;
+        onDelta(acc);
+      }
+    }
+    const final = await stream.finalMessage();
+    if (final.stop_reason === "refusal") return "_(agent declined to produce output)_";
+    return textOf(final.content);
+  }
   const resp = await c.messages.create({
     model,
     max_tokens: maxTokens,
@@ -74,10 +96,12 @@ async function call(
   return textOf(resp.content);
 }
 
-// Run a single agent. Returns its deliverable as markdown text.
+// Run a single agent. Returns its deliverable as markdown text. Pass onDelta to
+// receive the streaming output live as it's generated.
 export async function executeStage(
   stageId: string,
   outputs: Record<string, string>,
+  onDelta?: (full: string) => void,
   extra?: string
 ): Promise<string> {
   const role = ROLES[stageId];
@@ -90,7 +114,7 @@ export async function executeStage(
     `${inputsBlock()}${contextBlock(role.needs, outputs)}${docsBlock}${knowledge}\n\n` +
     `## Your task\nProduce ${role.deliverable}. Be concrete and concise — this output feeds ` +
     `downstream agents.${extra ? `\n\n${extra}` : ""}`;
-  return call(modelFor(stageId), role.system, user);
+  return call(modelFor(stageId), role.system, user, 6000, onDelta);
 }
 
 // Auditor verdict for an engineering team. Returns whether the work is clean
