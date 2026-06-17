@@ -73,6 +73,9 @@ async function startServer(cfg) {
     HOSTNAME: "127.0.0.1", // local only
     ANTHROPIC_API_KEY: cfg.apiKey || "",
     APP_VERSION: app.getVersion(),
+    // stable writable folder that survives app updates — holds run checkpoints,
+    // deal inputs, and uploaded documents
+    DATA_DIR: path.join(app.getPath("userData"), "data"),
   };
   if (cfg.model) env.CLAUDE_MODEL = cfg.model;
   serverProc = spawn(process.execPath, [SERVER_JS], { cwd: SERVER_DIR, env, stdio: "ignore" });

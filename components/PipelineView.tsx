@@ -14,9 +14,10 @@ type StageRun = {
 type RunState = {
   id: string | null;
   startedAt: number | null;
-  phase: "idle" | "running" | "awaiting-approval" | "complete" | "aborted";
+  phase: "idle" | "running" | "awaiting-approval" | "complete" | "aborted" | "paused";
   stages: Record<string, StageRun>;
   live?: boolean;
+  resumable?: boolean;
 };
 
 async function post(action: string) {
@@ -88,29 +89,57 @@ export default function PipelineView() {
             <span className="text-muted text-xs mr-2">elapsed</span>
             {fmt(elapsed)}
           </div>
-          {!running ? (
-            <button
-              onClick={async () => {
-                const s = await post("start");
-                setState(s);
-                setElapsed(0);
-              }}
-              className="rounded-lg bg-accent hover:bg-accent-hover text-white text-sm font-medium px-4 py-2 transition-colors"
-            >
-              {state?.phase === "complete" ? "Run again" : "Start run"}
-            </button>
-          ) : (
+          {running ? (
             <button
               onClick={async () => setState(await post("reset"))}
               className="rounded-lg border border-border hover:border-border-light text-sm font-medium px-4 py-2 transition-colors"
             >
               Stop
             </button>
+          ) : state?.resumable ? (
+            <>
+              <button
+                onClick={async () => setState(await post("resume"))}
+                className="rounded-lg bg-accent hover:bg-accent-hover text-white text-sm font-medium px-4 py-2 transition-colors"
+              >
+                Resume
+              </button>
+              <button
+                onClick={async () => { setState(await post("reset")); setElapsed(0); }}
+                className="rounded-lg border border-border hover:border-border-light text-sm font-medium px-4 py-2 transition-colors"
+              >
+                Start over
+              </button>
+            </>
+          ) : (
+            <button
+              onClick={async () => { const s = await post("start"); setState(s); setElapsed(0); }}
+              className="rounded-lg bg-accent hover:bg-accent-hover text-white text-sm font-medium px-4 py-2 transition-colors"
+            >
+              {state?.phase === "complete" ? "Run again" : "Start run"}
+            </button>
           )}
         </div>
       </div>
 
       <MasterCard running={running} phase={state?.phase} />
+
+      {/* interrupted / resumable banner */}
+      {!running && state?.resumable && (
+        <div className="rounded-xl border border-accent/40 bg-accent/10 p-4 flex items-center justify-between gap-4">
+          <p className="text-sm text-accent-hover">
+            {state.phase === "paused"
+              ? "Run interrupted — your progress is saved. Resume to continue from where it stopped."
+              : "Saved progress found. Resume to continue, or start over."}
+          </p>
+          <button
+            onClick={async () => setState(await post("resume"))}
+            className="rounded-lg bg-accent hover:bg-accent-hover text-white text-sm font-medium px-4 py-2 transition-opacity whitespace-nowrap"
+          >
+            Resume
+          </button>
+        </div>
+      )}
 
       {/* approval gate banner */}
       {state?.phase === "awaiting-approval" && (

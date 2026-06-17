@@ -1,5 +1,11 @@
 // Server-side store for the property + tokenomics inputs the dashboard collects.
-// Executors read these to ground each agent's work in the real deal.
+// Executors read these to ground each agent's work in the real deal. Persisted to
+// disk so a resumed run uses the same deal parameters after a restart.
+
+import { readFileSync, writeFileSync } from "node:fs";
+import { dataFile } from "./datadir";
+
+const FILE = dataFile("inputs.json");
 
 export type WorkflowInputs = {
   property: {
@@ -51,6 +57,17 @@ let INPUTS: WorkflowInputs = {
   },
 };
 
+// restore persisted inputs over the defaults on load
+try {
+  const saved = JSON.parse(readFileSync(FILE, "utf8"));
+  INPUTS = {
+    property: { ...INPUTS.property, ...(saved.property || {}) },
+    tokenomics: { ...INPUTS.tokenomics, ...(saved.tokenomics || {}) },
+  };
+} catch {
+  /* no saved inputs yet */
+}
+
 export function getInputs(): WorkflowInputs {
   return INPUTS;
 }
@@ -60,5 +77,10 @@ export function setInputs(patch: Partial<WorkflowInputs>): WorkflowInputs {
     property: { ...INPUTS.property, ...(patch.property || {}) },
     tokenomics: { ...INPUTS.tokenomics, ...(patch.tokenomics || {}) },
   };
+  try {
+    writeFileSync(FILE, JSON.stringify(INPUTS));
+  } catch {
+    /* best effort */
+  }
   return INPUTS;
 }

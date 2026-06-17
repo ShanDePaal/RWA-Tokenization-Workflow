@@ -34,6 +34,10 @@ all agents to one model for a cheap test run.
 COST: a full run makes a live API call per agent (more with audit loops) — it costs real money. Tech
 stack for the generated code: Solidity + Hardhat + Foundry, React/Next.js, Node.js; ERC-3643 token standard.
 
+CHECKPOINTS: progress is saved to disk as each agent completes. If the app closes, the machine dies, or
+the run hits an error (e.g. out of API credits), the run pauses and a "Resume" button appears — it keeps
+completed stages and re-runs the rest, so you never start over. Updates are checked on launch.
+
 If asked something outside operating this dashboard, answer briefly and steer back. Never invent
 features the dashboard doesn't have.`;
 

@@ -4,14 +4,11 @@
 // survive a server restart. Raw binaries are not kept — only the extracted text.
 
 import Anthropic from "@anthropic-ai/sdk";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-import { fileURLToPath } from "node:url";
-import { dirname, join } from "node:path";
+import { dataFile } from "./datadir";
 
-const REPO = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
-const DATA_DIR = join(REPO, "data");
-const INDEX = join(DATA_DIR, "docs.json");
+const INDEX = dataFile("docs.json");
 
 const PER_DOC_CHARS = 30_000; // cap stored text per document
 
@@ -36,7 +33,6 @@ function load(): Doc[] {
   }
 }
 function persist() {
-  if (!existsSync(DATA_DIR)) mkdirSync(DATA_DIR, { recursive: true });
   writeFileSync(INDEX, JSON.stringify(DOCS));
 }
 

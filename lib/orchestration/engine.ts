@@ -5,9 +5,11 @@
 // pauses at the human approval gate. The dashboard polls getState() to follow
 // along. No client-driven ticks — the driver runs autonomously in-process.
 
+import { readFileSync, writeFileSync } from "node:fs";
 import { PIPELINE, AgentStatus, Stage } from "@/lib/agents";
 import { executeStage, auditWork } from "./executor";
 import { getSettings } from "./settings";
+import { dataFile } from "./datadir";
 import { hasClaude } from "@/lib/claude";
 
 // the parallel coding teams (Test Team is not one of these)
@@ -55,7 +57,8 @@ export type Alert = {
 export type RunState = {
   id: string | null;
   startedAt: number | null;
-  phase: "idle" | "running" | "awaiting-approval" | "complete" | "aborted";
+  // "paused" = interrupted (crash / restart / out of credits) and resumable
+  phase: "idle" | "running" | "awaiting-approval" | "complete" | "aborted" | "paused";
   stages: Record<string, StageRun>;
   alerts: Alert[];
   outputs: Record<string, string>;
@@ -69,8 +72,42 @@ function blank(): RunState {
   return { id: null, startedAt: null, phase: "idle", stages, alerts: [], outputs: {}, live: false };
 }
 
-let STATE: RunState = blank();
+// --- checkpoint to disk so a run survives a crash / restart / out-of-credits ---
+const RUN_FILE = dataFile("run-state.json");
+let lastSave = 0;
+function save(force = false) {
+  const now = Date.now();
+  if (!force && now - lastSave < 1500) return; // throttle streaming writes
+  lastSave = now;
+  try {
+    writeFileSync(RUN_FILE, JSON.stringify(STATE));
+  } catch {
+    /* best effort */
+  }
+}
+
+function load(): RunState {
+  try {
+    const s = JSON.parse(readFileSync(RUN_FILE, "utf8")) as RunState;
+    // a run that was mid-flight when the process died has no live driver now —
+    // mark it resumable so the operator can pick it back up.
+    if (s.phase === "running" || s.phase === "awaiting-approval") s.phase = "paused";
+    return s;
+  } catch {
+    return blank();
+  }
+}
+
+let STATE: RunState = load();
 let approvalResolve: (() => void) | null = null;
+
+// is there saved progress worth resuming?
+function hasResumableProgress(): boolean {
+  return (
+    STATE.phase !== "complete" &&
+    STAGES.some((s) => STATE.stages[s.id]?.status === "complete")
+  );
+}
 
 function alert(level: Alert["level"], agent: string, msg: string) {
   STATE.alerts.unshift({ level, agent, msg, at: Date.now() });
@@ -81,13 +118,14 @@ function depsMet(id: string): boolean {
   return (DEPS[id] || []).every((d) => STATE.stages[d].status === "complete");
 }
 
-export function getState(): RunState {
-  return STATE;
+export function getState(): RunState & { resumable: boolean } {
+  return { ...STATE, resumable: hasResumableProgress() };
 }
 
 export function reset(): RunState {
   approvalResolve = null;
   STATE = blank();
+  save(true); // clears the checkpoint
   return STATE;
 }
 
@@ -99,6 +137,7 @@ export function abort(): RunState {
     approvalResolve = null;
   }
   alert("warning", "Master Operations Manager", "Pipeline aborted by operator.");
+  save(true);
   return STATE;
 }
 
@@ -108,7 +147,36 @@ export function approve(): RunState {
     STATE.phase = "running";
     approvalResolve();
     approvalResolve = null;
+    save(true);
   }
+  return STATE;
+}
+
+// Continue an interrupted run: keep completed stages, re-run the rest.
+export function resume(): RunState {
+  if (STATE.phase === "running") return STATE; // already going
+  for (const s of STAGES) {
+    const run = STATE.stages[s.id];
+    if (run.status !== "complete") {
+      run.status = "pending";
+      run.startedAt = null;
+      run.completedAt = null;
+      run.loops = 0;
+      delete run.output;
+      delete run.note;
+    }
+  }
+  approvalResolve = null;
+  STATE.live = hasClaude();
+  if (!STATE.live) {
+    alert("danger", "Master Operations Manager", "No API key — cannot resume.");
+    return STATE;
+  }
+  STATE.phase = "running";
+  if (!STATE.startedAt) STATE.startedAt = Date.now();
+  alert("info", "Master Operations Manager", "Resuming — completed stages kept, re-running the rest.");
+  save(true);
+  void drivePipeline();
   return STATE;
 }
 
@@ -129,6 +197,7 @@ export function start(): RunState {
     STATE.phase = "idle";
     return STATE;
   }
+  save(true);
   // Fire-and-forget driver; the dashboard polls getState().
   void drivePipeline();
   return STATE;
@@ -139,8 +208,9 @@ async function runOneStage(s: Stage): Promise<void> {
   run.status = "running";
   run.startedAt = Date.now();
   alert("info", s.label, "Started.");
-  // live-stream the agent's output into run.output as it's generated
-  const live = (partial: string) => { run.output = partial; };
+  save(true);
+  // live-stream the agent's output into run.output; throttled-save as it grows
+  const live = (partial: string) => { run.output = partial; save(); };
   try {
     if (s.team) {
       let work = await executeStage(s.id, STATE.outputs, live);
@@ -183,9 +253,11 @@ async function runOneStage(s: Stage): Promise<void> {
     run.status = "complete";
     run.completedAt = Date.now();
     alert("success", s.label, "Output confirmed and handed off.");
+    save(true); // durable checkpoint: this stage's work is banked
   } catch (e) {
     run.status = "failed";
     alert("danger", s.label, `Failed: ${(e as Error).message?.slice(0, 160) || "unknown error"}`);
+    save(true);
   }
 }
 
@@ -217,12 +289,18 @@ async function drivePipeline(): Promise<void> {
     await Promise.race([...active]);
   }
 
-  if (STATE.phase === "aborted") return;
+  if (STATE.phase === "aborted") {
+    save(true);
+    return;
+  }
   if (STAGES.every((s) => STATE.stages[s.id].status === "complete")) {
     STATE.phase = "complete";
     alert("success", label("agent-9"), "All stages complete. System is production-ready.");
   } else if (STAGES.some((s) => STATE.stages[s.id].status === "failed")) {
-    STATE.phase = "idle";
-    alert("danger", "Master Operations Manager", "Pipeline halted — a stage failed. Reset to retry.");
+    // Interrupted (e.g. out of API credits). Progress is saved — Resume to
+    // continue from here after topping up / freeing resources.
+    STATE.phase = "paused";
+    alert("warning", "Master Operations Manager", "Paused — progress saved. Resume to continue from where it stopped.");
   }
+  save(true);
 }

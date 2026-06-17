@@ -14,8 +14,9 @@ type StageRun = {
 type Alert = { level: string; agent: string; msg: string; at: number };
 type RunState = {
   startedAt: number | null;
-  phase: "idle" | "running" | "awaiting-approval" | "complete" | "aborted";
+  phase: "idle" | "running" | "awaiting-approval" | "complete" | "aborted" | "paused";
   stages: Record<string, StageRun>;
+  resumable?: boolean;
   alerts: Alert[];
 };
 
@@ -100,19 +101,26 @@ export default function HackerDashboard() {
           uptime <span className="text-[#00ff7b]">{fmt(elapsed)}</span>
         </span>
         <div className="ml-auto flex gap-2">
-          {!running ? (
-            <button
-              onClick={async () => { setElapsed(0); setState(await post("start")); }}
-              className="text-xs border border-[#0cce6b]/50 text-[#0cce6b] rounded px-3 py-1 hover:bg-[#0cce6b]/10 transition-colors"
-            >
-              ▶ start run
-            </button>
-          ) : (
+          {running ? (
             <button
               onClick={async () => setState(await post("reset"))}
               className="text-xs border border-[#ff4d4f]/50 text-[#ff4d4f] rounded px-3 py-1 hover:bg-[#ff4d4f]/10 transition-colors"
             >
               ◼ stop
+            </button>
+          ) : state?.resumable ? (
+            <button
+              onClick={async () => setState(await post("resume"))}
+              className="text-xs border border-[#f5a623]/60 text-[#f5a623] rounded px-3 py-1 hover:bg-[#f5a623]/10 transition-colors"
+            >
+              ▶ resume
+            </button>
+          ) : (
+            <button
+              onClick={async () => { setElapsed(0); setState(await post("start")); }}
+              className="text-xs border border-[#0cce6b]/50 text-[#0cce6b] rounded px-3 py-1 hover:bg-[#0cce6b]/10 transition-colors"
+            >
+              ▶ start run
             </button>
           )}
         </div>
