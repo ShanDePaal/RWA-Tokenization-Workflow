@@ -6,8 +6,11 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { NewsItem } from "./knowledge";
 
-// Default to Opus 4.8 for the agentic work; override with CLAUDE_MODEL if needed.
-export const CLAUDE_MODEL = process.env.CLAUDE_MODEL || "claude-opus-4-8";
+// The news/knowledge refresh just distills web-search results — Sonnet 4.6 is
+// the optimized choice (cheaper than Opus, and supports web-search dynamic
+// filtering that Haiku does not). Override with KNOWLEDGE_MODEL if needed.
+export const CLAUDE_MODEL =
+  process.env.KNOWLEDGE_MODEL || process.env.CLAUDE_MODEL || "claude-sonnet-4-6";
 
 export function hasClaude(): boolean {
   return !!process.env.ANTHROPIC_API_KEY;

@@ -2,11 +2,15 @@
 // This is what the engine's runStage() seam delegates to.
 
 import Anthropic from "@anthropic-ai/sdk";
-import { ROLES } from "./roles";
+import { ROLES, MODELS } from "./roles";
 import { getInputs } from "./inputs";
 import { refreshAgentKnowledge } from "@/lib/knowledge";
 
-const MODEL = process.env.CLAUDE_MODEL || "claude-opus-4-8";
+// CLAUDE_MODEL, if set, force-pins every agent (handy for cost control / testing).
+// Otherwise each agent uses its optimized model from MODELS.
+function modelFor(stageId: string): string {
+  return process.env.CLAUDE_MODEL || MODELS[stageId] || "claude-opus-4-8";
+}
 
 function client(): Anthropic {
   // High retry count rides out transient 529/overload.
@@ -51,10 +55,15 @@ async function knowledgeBlock(stageId: string): Promise<string> {
   }
 }
 
-async function call(system: string, userText: string, maxTokens = 6000): Promise<string> {
+async function call(
+  model: string,
+  system: string,
+  userText: string,
+  maxTokens = 6000
+): Promise<string> {
   const c = client();
   const resp = await c.messages.create({
-    model: MODEL,
+    model,
     max_tokens: maxTokens,
     thinking: { type: "adaptive" },
     system,
@@ -77,7 +86,7 @@ export async function executeStage(
     `${inputsBlock()}${contextBlock(role.needs, outputs)}${knowledge}\n\n` +
     `## Your task\nProduce ${role.deliverable}. Be concrete and concise — this output feeds ` +
     `downstream agents.${extra ? `\n\n${extra}` : ""}`;
-  return call(role.system, user);
+  return call(modelFor(stageId), role.system, user);
 }
 
 // Auditor verdict for an engineering team. Returns whether the work is clean
@@ -93,7 +102,7 @@ export async function auditWork(
     `judge correctness, not verbosity. Respond with a JSON object: ` +
     `{"clean": boolean, "summary": "one line"}. "clean" is true only if there are no blocking issues.`;
   const user = `## Team: ${role?.deliverable ?? stageId}\n\n## Work to review\n${work}`;
-  const out = await call(system, user, 1500);
+  const out = await call(modelFor(stageId), system, user, 1500);
   const start = out.indexOf("{");
   const end = out.lastIndexOf("}");
   if (start >= 0 && end > start) {

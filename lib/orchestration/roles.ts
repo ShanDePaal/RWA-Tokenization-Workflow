@@ -12,6 +12,26 @@ export type Role = {
   deliverable: string;
 };
 
+// Most-optimized model per agent: Opus 4.8 for high-stakes reasoning (strategy,
+// legal, tokenomics, smart-contract code + security gate, final validation),
+// Sonnet 4.6 for solid mid-tier work (drafting, frontend/backend code, test,
+// deployment), Haiku 4.5 for the lighter structured first-pass analysis.
+// Override everything with the CLAUDE_MODEL env var if you need a global pin.
+export const MODELS: Record<string, string> = {
+  "agent-1": "claude-haiku-4-5", // structured property analysis
+  "agent-1-5": "claude-opus-4-8", // deepest cross-domain strategy
+  "agent-2": "claude-opus-4-8", // securities law — high stakes
+  "agent-3": "claude-sonnet-4-6", // SPV document drafting
+  "agent-3-5": "claude-opus-4-8", // tokenomics math + red flags
+  "team-sc": "claude-opus-4-8", // security-critical Solidity
+  "team-fe": "claude-sonnet-4-6", // React/Next frontend
+  "team-be": "claude-sonnet-4-6", // Node backend
+  "team-test": "claude-sonnet-4-6", // integration testing
+  "agent-7-5": "claude-opus-4-8", // independent security audit gate
+  "agent-8": "claude-sonnet-4-6", // deployment plan/scripts
+  "agent-9": "claude-opus-4-8", // end-to-end final validation
+};
+
 const SC_AUDIT =
   "Note: code is written under Ponytail Ultra (code minimalism). Minimal one-liners and " +
   "lean dependencies are intentional — judge correctness and security, not verbosity.";

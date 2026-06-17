@@ -63,11 +63,31 @@ where live Claude agent executors plug in next.
 
 ## Claude integration
 
-Set `ANTHROPIC_API_KEY` in `.env.local` and each agent's knowledge feed refreshes
-**live** via Claude (`claude-opus-4-8` by default, with web search) instead of the
-dated snapshot. Results are cached per domain for 6 hours so expanding agents in
-the dashboard doesn't re-bill a search each time. Override the model with
-`CLAUDE_MODEL`. Without a key, the dashboard serves the seeded June 2026 snapshot.
+Set `ANTHROPIC_API_KEY` in `.env.local` and every agent runs live, plus each
+agent's knowledge feed refreshes via Claude web search (cached 6h per domain).
+Without a key, the dashboard serves the seeded June 2026 snapshot.
+
+### Per-agent model selection
+
+Each agent uses the most cost-appropriate model for its job (`lib/orchestration/roles.ts`):
+
+| Model | Agents |
+| --- | --- |
+| **Opus 4.8** | Tokenization Specialist, Legal, Tokenomics, Smart Contract team, SC Audit gate, Final Validation — high-stakes reasoning & security |
+| **Sonnet 4.6** | Business Dev, Frontend, Backend, Test, Deployment, knowledge refresh — solid mid-tier work |
+| **Haiku 4.5** | Property Analyst — structured first-pass analysis |
+
+Set `CLAUDE_MODEL` to force-pin every agent to one model (cost control / testing);
+`KNOWLEDGE_MODEL` overrides just the news refresh.
+
+### RTK — token optimization (optional dev tool)
+
+[RTK](https://github.com/rtk-ai/rtk) compresses CLI command output (60–90% fewer
+tokens) before it reaches an AI coding assistant. It's wired into this repo
+(`CLAUDE.md`, `.rtk/filters.toml`) and, on the dev machine, as a global Claude
+Code hook. It's a **development** aid — it does not affect the deployed app or the
+agents' API calls. Install the binary from the RTK releases page; a fresh clone
+runs fine without it.
 
 ## Security
 
