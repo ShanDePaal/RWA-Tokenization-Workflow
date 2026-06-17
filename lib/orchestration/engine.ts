@@ -7,7 +7,11 @@
 
 import { PIPELINE, AgentStatus, Stage } from "@/lib/agents";
 import { executeStage, auditWork } from "./executor";
+import { getSettings } from "./settings";
 import { hasClaude } from "@/lib/claude";
+
+// the parallel coding teams (Test Team is not one of these)
+const CODING_TEAMS = ["team-sc", "team-fe", "team-be"];
 
 const DEPS: Record<string, string[]> = {
   "agent-1": [],
@@ -194,10 +198,17 @@ async function drivePipeline(): Promise<void> {
     return p;
   };
 
+  const codingTeamBusy = () =>
+    CODING_TEAMS.some((id) => started.has(id) && STATE.stages[id].status !== "complete");
+
   while (STATE.phase === "running" || STATE.phase === "awaiting-approval") {
+    const perf = getSettings().perfMode;
     for (const s of STAGES) {
       const run = STATE.stages[s.id];
       if (!started.has(s.id) && run.status === "pending" && depsMet(s.id)) {
+        // Performance mode: run the coding teams one at a time (fewer concurrent
+        // live streams to render) instead of all three in parallel.
+        if (perf && CODING_TEAMS.includes(s.id) && codingTeamBusy()) continue;
         started.add(s.id);
         track(runOneStage(s));
       }

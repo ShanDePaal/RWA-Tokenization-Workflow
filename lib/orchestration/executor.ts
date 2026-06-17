@@ -5,12 +5,17 @@ import Anthropic from "@anthropic-ai/sdk";
 import { ROLES, MODELS } from "./roles";
 import { getInputs } from "./inputs";
 import { getDocsContext } from "./docs";
+import { getSettings } from "./settings";
 import { refreshAgentKnowledge } from "@/lib/knowledge";
 
 // CLAUDE_MODEL, if set, force-pins every agent (handy for cost control / testing).
 // Otherwise each agent uses its optimized model from MODELS.
 function modelFor(stageId: string): string {
-  return process.env.CLAUDE_MODEL || MODELS[stageId] || "claude-opus-4-8";
+  if (process.env.CLAUDE_MODEL) return process.env.CLAUDE_MODEL;
+  let model = MODELS[stageId] || "claude-opus-4-8";
+  // Performance mode: downshift the heaviest model to ease cost + sustained load.
+  if (getSettings().perfMode && model === "claude-opus-4-8") model = "claude-sonnet-4-6";
+  return model;
 }
 
 function client(): Anthropic {
