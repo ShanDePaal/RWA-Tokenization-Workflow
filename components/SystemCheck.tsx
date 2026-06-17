@@ -27,6 +27,7 @@ export default function SystemCheck({ onDone, embedded }: { onDone?: () => void;
   const [sys, setSys] = useState<Sys | null>(null);
   const [perf, setPerf] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [version, setVersion] = useState<string | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -34,6 +35,8 @@ export default function SystemCheck({ onDone, embedded }: { onDone?: () => void;
       if (s) { setSys(s); setPerf(s.recommendedPerfMode); }
       const cur = await fetch("/api/settings").then((r) => (r.ok ? r.json() : null)).catch(() => null);
       if (cur && typeof cur.perfMode === "boolean") setPerf(cur.perfMode);
+      const rwa = (window as unknown as { rwa?: { getVersion?: () => Promise<string> } }).rwa;
+      if (rwa?.getVersion) setVersion(await rwa.getVersion().catch(() => null));
     })();
   }, []);
 
@@ -110,6 +113,18 @@ export default function SystemCheck({ onDone, embedded }: { onDone?: () => void;
           >
             {saving ? "Entering…" : "Enter dashboard"}
           </button>
+        )}
+
+        {embedded && version && (
+          <div className="flex items-center justify-between border-t border-border pt-4">
+            <span className="text-xs text-muted">TokenForge v{version}</span>
+            <button
+              onClick={() => (window as unknown as { rwa?: { checkForUpdates?: () => void } }).rwa?.checkForUpdates?.()}
+              className="text-xs border border-border rounded px-3 py-1.5 text-muted-light hover:border-border-light transition-colors"
+            >
+              Check for updates
+            </button>
+          </div>
         )}
       </div>
     </div>

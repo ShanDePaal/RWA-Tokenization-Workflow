@@ -2,6 +2,13 @@ appId: com.shandepaal.tokenforge
 productName: TokenForge
 copyright: © 2026
 
+# Auto-update source: GitHub Releases. electron-builder writes the update
+# metadata (latest.yml / latest-mac.yml) into each release; the app checks here.
+publish:
+  provider: github
+  owner: ShanDePaal
+  repo: RWA-Tokenization-Workflow
+
 directories:
   output: dist-electron
   buildResources: build

@@ -8,6 +8,8 @@ security gate, deployment, and final validation — in one dark, Vercel-clean UI
 Every agent runs on **Claude**. It runs **entirely on your own machine** using
 **your own API key**. No cloud, no hosting, no terminal.
 
+📄 See the [**Whitepaper**](WHITEPAPER.md) for the architecture and design rationale.
+
 ## Download
 
 Grab the installer for your OS from the [Releases page](https://github.com/ShanDePaal/RWA-Tokenization-Workflow/releases),
@@ -89,6 +91,29 @@ on a `v*` tag — macOS must be built on macOS, which the CI runner handles.
 
 There's also a web/dev mode (`npm run setup && npm run build && npm start`) if you
 prefer a browser; the desktop app is the intended way to use it.
+
+## Updates & releasing
+
+The installed app **checks for updates on launch** and can update itself in place
+(via electron-updater, reading GitHub Releases). There's also a **Check for
+updates** button on the System tab, and the current version is shown there.
+
+To publish a new version:
+
+```bash
+# bump the version in package.json, then:
+git tag v0.2.0 && git push --tags
+```
+
+GitHub Actions builds the Windows/macOS/Linux installers, writes the update
+metadata (`latest.yml`), and attaches everything to a Release. Installed apps pick
+it up automatically.
+
+> **Note:** auto-update downloads from GitHub Releases. For installs on other
+> people's machines to receive updates, the release assets must be reachable —
+> i.e. the repo (or a dedicated releases repo) should be **public**. On a private
+> repo, auto-update works only with a token; otherwise distribute the installer
+> directly and users update by reinstalling.
 
 ## Cost & security
 

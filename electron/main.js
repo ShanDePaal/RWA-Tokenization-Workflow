@@ -4,12 +4,13 @@
 // users need nothing installed), shows a first-run setup screen to collect the
 // user's own Anthropic API key, then opens the dashboard.
 
-const { app, BrowserWindow, ipcMain, shell } = require("electron");
+const { app, BrowserWindow, ipcMain, shell, dialog } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
 const http = require("node:http");
 const net = require("node:net");
 const { spawn } = require("node:child_process");
+const { autoUpdater } = require("electron-updater");
 
 const isDev = !app.isPackaged;
 const CONFIG_PATH = path.join(app.getPath("userData"), "config.json");
@@ -71,6 +72,7 @@ async function startServer(cfg) {
     PORT: String(port),
     HOSTNAME: "127.0.0.1", // local only
     ANTHROPIC_API_KEY: cfg.apiKey || "",
+    APP_VERSION: app.getVersion(),
   };
   if (cfg.model) env.CLAUDE_MODEL = cfg.model;
   serverProc = spawn(process.execPath, [SERVER_JS], { cwd: SERVER_DIR, env, stdio: "ignore" });
@@ -107,6 +109,35 @@ async function launchApp(cfg) {
   win.loadURL(`http://127.0.0.1:${port}/dashboard`);
 }
 
+// --- Auto-update (from GitHub Releases) ---
+autoUpdater.autoDownload = true;
+autoUpdater.on("update-downloaded", (info) => {
+  dialog
+    .showMessageBox(win, {
+      type: "info",
+      title: "Update ready",
+      message: `TokenForge ${info.version} has been downloaded.`,
+      detail: "Restart now to install it?",
+      buttons: ["Restart", "Later"],
+      defaultId: 0,
+    })
+    .then((r) => { if (r.response === 0) autoUpdater.quitAndInstall(); });
+});
+
+function checkForUpdates(interactive) {
+  if (isDev) {
+    if (interactive) dialog.showMessageBox(win, { message: "Updates are only checked in the installed app." });
+    return;
+  }
+  autoUpdater.checkForUpdates().then((r) => {
+    if (interactive && (!r || r.updateInfo.version === app.getVersion())) {
+      dialog.showMessageBox(win, { message: `You're on the latest version (${app.getVersion()}).` });
+    }
+  }).catch(() => {
+    if (interactive) dialog.showMessageBox(win, { message: "Could not check for updates right now." });
+  });
+}
+
 // onboarding form submits here
 ipcMain.handle("save-config", async (_e, data) => {
   const cfg = loadConfig();
@@ -115,6 +146,9 @@ ipcMain.handle("save-config", async (_e, data) => {
   await launchApp(cfg);
   return { ok: true };
 });
+
+ipcMain.handle("app-version", () => app.getVersion());
+ipcMain.handle("check-updates", () => { checkForUpdates(true); return { ok: true }; });
 
 app.whenReady().then(async () => {
   const cfg = loadConfig();
@@ -129,6 +163,8 @@ app.whenReady().then(async () => {
       win.loadFile(path.join(__dirname, "onboarding.html"));
     }
   }
+  // background update check shortly after launch
+  setTimeout(() => checkForUpdates(false), 4000);
 });
 
 const gotLock = app.requestSingleInstanceLock();
