@@ -2,14 +2,13 @@
 //
 // Runs the bundled Next "standalone" server using Electron's own Node (so end
 // users need nothing installed), shows a first-run setup screen to collect the
-// user's own Anthropic API key, then opens the dashboard — auto-logged-in.
+// user's own Anthropic API key, then opens the dashboard.
 
-const { app, BrowserWindow, ipcMain, session, shell } = require("electron");
+const { app, BrowserWindow, ipcMain, shell } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
 const http = require("node:http");
 const net = require("node:net");
-const crypto = require("node:crypto");
 const { spawn } = require("node:child_process");
 
 const isDev = !app.isPackaged;
@@ -51,7 +50,7 @@ function waitForServer(p, timeoutMs = 20000) {
   return new Promise((resolve, reject) => {
     const tick = () => {
       http
-        .get({ host: "127.0.0.1", port: p, path: "/login" }, (r) => {
+        .get({ host: "127.0.0.1", port: p, path: "/" }, (r) => {
           r.destroy();
           resolve();
         })
@@ -70,40 +69,12 @@ async function startServer(cfg) {
     ...process.env,
     ELECTRON_RUN_AS_NODE: "1",
     PORT: String(port),
-    HOSTNAME: "127.0.0.1",
+    HOSTNAME: "127.0.0.1", // local only
     ANTHROPIC_API_KEY: cfg.apiKey || "",
-    DASHBOARD_USER: cfg.user || "admin",
-    DASHBOARD_PASSWORD: cfg.password || "rwa",
-    SESSION_SECRET: cfg.sessionSecret,
   };
   if (cfg.model) env.CLAUDE_MODEL = cfg.model;
   serverProc = spawn(process.execPath, [SERVER_JS], { cwd: SERVER_DIR, env, stdio: "ignore" });
   await waitForServer(port);
-}
-
-// Programmatic login so the desktop user skips the login screen. Auth still
-// protects the app if the operator later shares it over a tunnel.
-async function autoLogin(cfg) {
-  const body = JSON.stringify({ user: cfg.user || "admin", password: cfg.password || "rwa" });
-  const setCookie = await new Promise((resolve) => {
-    const req = http.request(
-      { host: "127.0.0.1", port, path: "/api/auth/login", method: "POST", headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) } },
-      (r) => { r.on("data", () => {}); r.on("end", () => resolve(r.headers["set-cookie"])); }
-    );
-    req.on("error", () => resolve(null));
-    req.write(body);
-    req.end();
-  });
-  if (setCookie && setCookie[0]) {
-    const [pair] = setCookie[0].split(";");
-    const idx = pair.indexOf("=");
-    await session.defaultSession.cookies.set({
-      url: `http://127.0.0.1:${port}`,
-      name: pair.slice(0, idx),
-      value: pair.slice(idx + 1),
-      httpOnly: true,
-    });
-  }
 }
 
 function createWindow() {
@@ -132,7 +103,6 @@ function showOnboarding() {
 
 async function launchApp(cfg) {
   await startServer(cfg);
-  await autoLogin(cfg);
   if (!win) createWindow();
   win.loadURL(`http://127.0.0.1:${port}/dashboard`);
 }
@@ -141,9 +111,6 @@ async function launchApp(cfg) {
 ipcMain.handle("save-config", async (_e, data) => {
   const cfg = loadConfig();
   cfg.apiKey = (data.apiKey || "").trim();
-  cfg.user = "admin";
-  cfg.password = (data.password || "rwa").trim() || "rwa";
-  if (!cfg.sessionSecret) cfg.sessionSecret = crypto.randomBytes(32).toString("hex");
   saveConfig(cfg);
   await launchApp(cfg);
   return { ok: true };
@@ -151,10 +118,6 @@ ipcMain.handle("save-config", async (_e, data) => {
 
 app.whenReady().then(async () => {
   const cfg = loadConfig();
-  if (!cfg.sessionSecret) {
-    cfg.sessionSecret = crypto.randomBytes(32).toString("hex");
-    saveConfig(cfg);
-  }
   if (!cfg.apiKey) {
     showOnboarding();
   } else {

@@ -1,11 +1,7 @@
 import { NextResponse } from "next/server";
 import os from "node:os";
-import { isAuthenticated } from "@/lib/auth";
 
 export async function GET() {
-  if (!(await isAuthenticated()))
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-
   const cpus = os.cpus() || [];
   const cores = cpus.length;
   const ramGB = Math.max(1, Math.round(os.totalmem() / 1_000_000_000));

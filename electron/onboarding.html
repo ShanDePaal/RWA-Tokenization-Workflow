@@ -37,9 +37,6 @@
     <label>Anthropic API key</label>
     <input id="apiKey" type="password" placeholder="sk-ant-..." autocomplete="off" />
 
-    <label>Dashboard password <span style="color:#666">(only needed if you share it over a link)</span></label>
-    <input id="password" type="password" placeholder="leave blank for default" autocomplete="off" />
-
     <button id="go">Start</button>
 
     <div class="hint">Get a key at <a href="https://console.anthropic.com" target="_blank">console.anthropic.com</a>.
@@ -52,7 +49,7 @@
     const apiKey = $("apiKey").value.trim();
     if (!apiKey.startsWith("sk-")) { $("err").textContent = "Please paste a valid Anthropic API key (starts with sk-)."; return; }
     $("go").disabled = true; $("go").textContent = "Starting…"; $("err").textContent = "";
-    try { await window.rwa.saveConfig({ apiKey, password: $("password").value }); }
+    try { await window.rwa.saveConfig({ apiKey }); }
     catch (e) { $("err").textContent = "Could not start. Try again."; $("go").disabled = false; $("go").textContent = "Start"; }
   });
   $("apiKey").addEventListener("keydown", (e) => { if (e.key === "Enter") $("go").click(); });

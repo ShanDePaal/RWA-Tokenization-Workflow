@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import PipelineView from "./PipelineView";
 import TokenomicsPanel from "./TokenomicsPanel";
 import PropertyPanel from "./PropertyPanel";
@@ -24,7 +23,6 @@ const TABS: { id: Tab; label: string }[] = [
 ];
 
 export default function Dashboard() {
-  const router = useRouter();
   const [tab, setTab] = useState<Tab>("pipeline");
   // First-run system-check gate (shown once, before the dashboard).
   const [checked, setChecked] = useState(true);
@@ -51,12 +49,6 @@ export default function Dashboard() {
     );
   }
 
-  async function logout() {
-    await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/login");
-    router.refresh();
-  }
-
   return (
     <div className="min-h-screen flex flex-col">
       {/* top bar */}
@@ -71,12 +63,6 @@ export default function Dashboard() {
               RWA tokenization
             </span>
           </div>
-          <button
-            onClick={logout}
-            className="text-xs text-muted hover:text-white transition-colors"
-          >
-            Sign out
-          </button>
         </div>
       </header>
 

@@ -1,5 +1,4 @@
 import { NextRequest } from "next/server";
-import { isAuthenticated } from "@/lib/auth";
 import Anthropic from "@anthropic-ai/sdk";
 import { hasClaude } from "@/lib/claude";
 
@@ -41,14 +40,8 @@ features the dashboard doesn't have.`;
 type Msg = { role: "user" | "assistant"; content: string };
 
 export async function POST(req: NextRequest) {
-  if (!(await isAuthenticated()))
-    return new Response("unauthorized", { status: 401 });
-
   if (!hasClaude())
-    return new Response(
-      "The help assistant needs ANTHROPIC_API_KEY set in .env.local.",
-      { status: 200 }
-    );
+    return new Response("The help assistant needs an Anthropic API key.", { status: 200 });
 
   const body = await req.json().catch(() => ({}));
   const messages: Msg[] = Array.isArray(body?.messages) ? body.messages : [];
