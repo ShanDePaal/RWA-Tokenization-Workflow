@@ -6,6 +6,7 @@ import PipelineView from "./PipelineView";
 import TokenomicsPanel from "./TokenomicsPanel";
 import PropertyPanel from "./PropertyPanel";
 import AlertsPanel from "./AlertsPanel";
+import ChatHelp from "./ChatHelp";
 
 type Tab = "pipeline" | "tokenomics" | "property" | "alerts";
 
@@ -76,6 +77,8 @@ export default function Dashboard() {
         {tab === "property" && <PropertyPanel />}
         {tab === "alerts" && <AlertsPanel />}
       </main>
+
+      <ChatHelp />
     </div>
   );
 }
