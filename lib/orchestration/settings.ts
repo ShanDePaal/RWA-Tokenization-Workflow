@@ -1,11 +1,26 @@
-// Runtime settings that tune how hard the workflow pushes the local device.
-// Performance mode runs the coding teams sequentially (fewer concurrent live
-// streams to render) and downshifts the heaviest model — easier on a modest
-// machine. Initialized from PERF_MODE env; toggleable in-app via /api/settings.
+// Runtime settings, persisted to disk so they survive restarts. Performance mode
+// runs the coding teams sequentially and downshifts the heaviest model — easier
+// on a modest machine. systemChecked records that the first-run system check was
+// acknowledged (persisted server-side because the desktop app uses a random port,
+// which would reset browser localStorage every launch).
 
-export type Settings = { perfMode: boolean };
+import { readFileSync, writeFileSync } from "node:fs";
+import { dataFile } from "./datadir";
 
-let SETTINGS: Settings = { perfMode: process.env.PERF_MODE === "1" };
+const FILE = dataFile("settings.json");
+
+export type Settings = { perfMode: boolean; systemChecked: boolean };
+
+let SETTINGS: Settings = {
+  perfMode: process.env.PERF_MODE === "1",
+  systemChecked: false,
+};
+
+try {
+  SETTINGS = { ...SETTINGS, ...JSON.parse(readFileSync(FILE, "utf8")) };
+} catch {
+  /* no saved settings yet */
+}
 
 export function getSettings(): Settings {
   return SETTINGS;
@@ -13,5 +28,10 @@ export function getSettings(): Settings {
 
 export function setSettings(patch: Partial<Settings>): Settings {
   SETTINGS = { ...SETTINGS, ...patch };
+  try {
+    writeFileSync(FILE, JSON.stringify(SETTINGS));
+  } catch {
+    /* best effort */
+  }
   return SETTINGS;
 }

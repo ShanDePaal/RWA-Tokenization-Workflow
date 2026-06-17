@@ -40,19 +40,22 @@ export default function SystemCheck({ onDone, embedded }: { onDone?: () => void;
     })();
   }, []);
 
-  async function savePerf(v: boolean) {
-    setPerf(v);
-    try { localStorage.setItem("rwa_perf", v ? "1" : "0"); } catch {}
+  async function post(body: object) {
     await fetch("/api/settings", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ perfMode: v }),
+      body: JSON.stringify(body),
     }).catch(() => {});
+  }
+
+  async function savePerf(v: boolean) {
+    setPerf(v);
+    await post({ perfMode: v });
   }
 
   async function enter() {
     setSaving(true);
-    await savePerf(perf);
+    await post({ perfMode: perf, systemChecked: true });
     onDone?.();
   }
 

@@ -25,30 +25,18 @@ const TABS: { id: Tab; label: string }[] = [
 
 export default function Dashboard() {
   const [tab, setTab] = useState<Tab>("pipeline");
-  // First-run system-check gate (shown once, before the dashboard).
-  const [checked, setChecked] = useState(true);
+  // First-run system-check gate. Persisted server-side (not localStorage), since
+  // the desktop app's random port would reset localStorage every launch.
+  const [checked, setChecked] = useState<boolean | null>(null);
   useEffect(() => {
-    setChecked(localStorage.getItem("rwa_system_checked") === "1");
-    // Re-apply the saved performance setting to the server (survives restarts).
-    if (localStorage.getItem("rwa_perf") === "1") {
-      fetch("/api/settings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ perfMode: true }),
-      }).catch(() => {});
-    }
+    fetch("/api/settings")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((s) => setChecked(s ? !!s.systemChecked : true))
+      .catch(() => setChecked(true));
   }, []);
 
-  if (!checked) {
-    return (
-      <SystemCheck
-        onDone={() => {
-          localStorage.setItem("rwa_system_checked", "1");
-          setChecked(true);
-        }}
-      />
-    );
-  }
+  if (checked === null) return <div className="min-h-screen bg-bg" />;
+  if (!checked) return <SystemCheck onDone={() => setChecked(true)} />;
 
   return (
     <div className="min-h-screen flex flex-col">
