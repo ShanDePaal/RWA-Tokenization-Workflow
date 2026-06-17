@@ -153,6 +153,27 @@ ipcMain.handle("save-config", async (_e, data) => {
 ipcMain.handle("app-version", () => app.getVersion());
 ipcMain.handle("check-updates", () => { checkForUpdates(true); return { ok: true }; });
 
+// Save the exported run report to a location the user picks.
+ipcMain.handle("save-file", async (_e, { defaultName, content }) => {
+  const { canceled, filePath } = await dialog.showSaveDialog(win, {
+    title: "Save run report",
+    defaultPath: path.join(app.getPath("documents"), defaultName || "tokenforge-run.md"),
+    filters: [
+      { name: "Markdown", extensions: ["md"] },
+      { name: "Text", extensions: ["txt"] },
+      { name: "All files", extensions: ["*"] },
+    ],
+  });
+  if (canceled || !filePath) return { ok: false, canceled: true };
+  try {
+    fs.writeFileSync(filePath, content);
+    shell.showItemInFolder(filePath);
+    return { ok: true, path: filePath };
+  } catch (e) {
+    return { ok: false, error: String(e) };
+  }
+});
+
 app.whenReady().then(async () => {
   const cfg = loadConfig();
   if (!cfg.apiKey) {

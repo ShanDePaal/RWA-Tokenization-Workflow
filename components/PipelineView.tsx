@@ -29,6 +29,27 @@ async function post(action: string) {
   return res.json();
 }
 
+type SaveApi = { saveFile?: (name: string, content: string) => Promise<{ ok: boolean; path?: string; canceled?: boolean }> };
+
+// Export the run report — native "save where you like" dialog in the desktop
+// app, browser download otherwise.
+async function exportRun(): Promise<string> {
+  const { filename, markdown } = await fetch("/api/export").then((r) => r.json());
+  const rwa = (window as unknown as { rwa?: SaveApi }).rwa;
+  if (rwa?.saveFile) {
+    const res = await rwa.saveFile(filename, markdown);
+    if (res.canceled) return "";
+    return res.ok && res.path ? `Saved to ${res.path}` : "Could not save.";
+  }
+  const blob = new Blob([markdown], { type: "text/markdown" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  return `Downloaded ${filename}`;
+}
+
 function fmt(sec: number) {
   const h = Math.floor(sec / 3600);
   const m = Math.floor((sec % 3600) / 60);
@@ -39,6 +60,7 @@ function fmt(sec: number) {
 export default function PipelineView() {
   const [state, setState] = useState<RunState | null>(null);
   const [elapsed, setElapsed] = useState(0);
+  const [exportMsg, setExportMsg] = useState("");
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const load = useCallback(async () => {
@@ -83,12 +105,22 @@ export default function PipelineView() {
         <div>
           <h2 className="text-lg font-semibold tracking-tight">Pipeline</h2>
           <p className="text-sm text-muted">{completed}/{total} stages complete</p>
+          {exportMsg && <p className="text-xs text-success mt-1">{exportMsg}</p>}
         </div>
         <div className="flex items-center gap-3">
           <div className="rounded-lg border border-border bg-panel px-3 py-2 font-mono text-sm tabular-nums">
             <span className="text-muted text-xs mr-2">elapsed</span>
             {fmt(elapsed)}
           </div>
+          {completed > 0 && (
+            <button
+              onClick={async () => { setExportMsg("Saving…"); setExportMsg(await exportRun()); }}
+              className="rounded-lg border border-border hover:border-border-light text-sm font-medium px-4 py-2 transition-colors"
+              title="Save the run report where you choose"
+            >
+              Export
+            </button>
+          )}
           {running ? (
             <button
               onClick={async () => setState(await post("reset"))}

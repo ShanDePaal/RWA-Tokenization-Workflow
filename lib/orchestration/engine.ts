@@ -9,6 +9,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { PIPELINE, AgentStatus, Stage } from "@/lib/agents";
 import { executeStage, auditWork } from "./executor";
 import { getSettings } from "./settings";
+import { getInputs } from "./inputs";
 import { dataFile } from "./datadir";
 import { hasClaude } from "@/lib/claude";
 
@@ -120,6 +121,28 @@ function depsMet(id: string): boolean {
 
 export function getState(): RunState & { resumable: boolean } {
   return { ...STATE, resumable: hasResumableProgress() };
+}
+
+// Assemble a human-readable report of the run (deal inputs + every agent's
+// deliverable) for the operator to save wherever they like.
+export function exportReport(): { filename: string; markdown: string } {
+  const inp = getInputs();
+  const now = new Date();
+  const stamp = now.toISOString().slice(0, 16).replace("T", " ");
+  let md = `# TokenForge — Tokenization Run\n\n_Generated ${stamp}_\n\n`;
+  md += `## Deal inputs\n\n**Property**\n\n`;
+  for (const [k, v] of Object.entries(inp.property)) md += `- **${k}:** ${v || "—"}\n`;
+  md += `\n**Tokenomics**\n\n`;
+  for (const [k, v] of Object.entries(inp.tokenomics)) md += `- **${k}:** ${v}\n`;
+  md += `\n## Agent outputs\n`;
+  let any = false;
+  for (const s of STAGES) {
+    const out = STATE.stages[s.id]?.output;
+    if (out) { md += `\n### ${s.label}\n\n${out}\n`; any = true; }
+  }
+  if (!any) md += `\n_No agent outputs yet — run the pipeline first._\n`;
+  const filename = `tokenforge-run-${now.toISOString().slice(0, 10)}.md`;
+  return { filename, markdown: md };
 }
 
 export function reset(): RunState {
