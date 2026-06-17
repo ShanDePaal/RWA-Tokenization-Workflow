@@ -33,3 +33,6 @@ next-env.d.ts
 
 # uploaded supporting documents (private)
 /data/
+
+# electron build output
+/dist-electron/

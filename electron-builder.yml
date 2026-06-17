@@ -1,0 +1,45 @@
+appId: com.shandepaal.rwa-workflow
+productName: RWA Tokenization Workflow
+copyright: © 2026
+
+directories:
+  output: dist-electron
+  buildResources: build
+
+# What goes inside the app (asar). The Next server is shipped as a resource.
+files:
+  - electron/**/*
+  - package.json
+
+# The self-contained Next standalone server, placed at resources/standalone
+# (matches SERVER_DIR in electron/main.js). Includes its traced node_modules.
+extraResources:
+  - from: .next/standalone
+    to: standalone
+    filter:
+      - "**/*"
+
+asar: true
+
+win:
+  target:
+    - nsis
+  artifactName: "RWA-Workflow-Setup-${version}.${ext}"
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  perMachine: false
+
+mac:
+  target:
+    - dmg
+  category: public.app-category.finance
+  artifactName: "RWA-Workflow-${version}.${ext}"
+
+linux:
+  target:
+    - AppImage
+    - deb
+  category: Office
+  artifactName: "RWA-Workflow-${version}.${ext}"

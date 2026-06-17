@@ -1,0 +1,61 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>Set up — RWA Tokenization Workflow</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin:0; height:100vh; display:flex; align-items:center; justify-content:center;
+    background:#0a0a0a; color:#ededed; font-family:system-ui,sans-serif; }
+  .card { width:420px; border:1px solid #262626; background:#111; border-radius:14px; padding:28px; }
+  .logo { height:44px; width:44px; border-radius:12px; border:1px solid #262626; background:#0a0a0a;
+    display:flex; align-items:center; justify-content:center; color:#0070f3; font-weight:600; font-size:18px; margin-bottom:16px; }
+  h1 { font-size:18px; margin:0 0 4px; }
+  .sub { font-size:13px; color:#888; margin-bottom:22px; line-height:1.5; }
+  label { font-size:12px; color:#a1a1a1; display:block; margin-bottom:6px; }
+  input { width:100%; box-sizing:border-box; border:1px solid #262626; background:#0a0a0a; color:#ededed;
+    border-radius:9px; padding:10px 12px; font-size:13px; outline:none; margin-bottom:16px; }
+  input:focus { border-color:#0070f3; }
+  button { width:100%; border:none; background:#0070f3; color:#fff; border-radius:9px; padding:11px;
+    font-size:14px; font-weight:500; cursor:pointer; }
+  button:hover { background:#3291ff; }
+  button:disabled { opacity:.5; cursor:default; }
+  .err { color:#ff4d4f; font-size:12px; margin-bottom:12px; min-height:14px; }
+  .hint { font-size:11px; color:#888; margin-top:14px; line-height:1.5; }
+  a { color:#3291ff; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="logo">R</div>
+    <h1>Welcome</h1>
+    <div class="sub">RWA Tokenization Workflow runs entirely on your machine and uses your own
+      Anthropic API key. Paste it below to get started.</div>
+
+    <div class="err" id="err"></div>
+
+    <label>Anthropic API key</label>
+    <input id="apiKey" type="password" placeholder="sk-ant-..." autocomplete="off" />
+
+    <label>Dashboard password <span style="color:#666">(only needed if you share it over a link)</span></label>
+    <input id="password" type="password" placeholder="leave blank for default" autocomplete="off" />
+
+    <button id="go">Start</button>
+
+    <div class="hint">Get a key at <a href="https://console.anthropic.com" target="_blank">console.anthropic.com</a>.
+      Your key is stored locally on this device only and never leaves it except to call Claude.</div>
+  </div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  $("go").addEventListener("click", async () => {
+    const apiKey = $("apiKey").value.trim();
+    if (!apiKey.startsWith("sk-")) { $("err").textContent = "Please paste a valid Anthropic API key (starts with sk-)."; return; }
+    $("go").disabled = true; $("go").textContent = "Starting…"; $("err").textContent = "";
+    try { await window.rwa.saveConfig({ apiKey, password: $("password").value }); }
+    catch (e) { $("err").textContent = "Could not start. Try again."; $("go").disabled = false; $("go").textContent = "Start"; }
+  });
+  $("apiKey").addEventListener("keydown", (e) => { if (e.key === "Enter") $("go").click(); });
+</script>
+</body>
+</html>

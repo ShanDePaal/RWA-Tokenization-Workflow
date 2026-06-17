@@ -6,10 +6,30 @@ smart-contract + frontend + backend code, testing, a security gate, deployment,
 and final validation — all driven from one dark, Vercel-clean web dashboard.
 
 Every agent runs on **Claude**. You host it on **your own machine**, plug in
-**your own API key**, and flip it **on/off** from a local Control Panel — no
-terminal, no cloud bill.
+**your own API key**, and flip it **on/off** — no terminal, no cloud bill.
 
-## Quick start
+## Download the desktop app (easiest)
+
+Grab the installer for your OS from the [Releases page](https://github.com/ShanDePaal/RWA-Tokenization-Workflow/releases),
+install, and launch it. On first run it asks for **your own Anthropic API key**
+(get one at [console.anthropic.com](https://console.anthropic.com)) — stored
+locally, never leaves your device except to call Claude. Then it opens straight
+to the dashboard.
+
+| OS | Installer |
+| --- | --- |
+| Windows | `RWA-Workflow-Setup-*.exe` |
+| macOS | `RWA-Workflow-*.dmg` (unsigned — right-click → Open the first time) |
+| Linux | `RWA-Workflow-*.AppImage` or `*.deb` |
+
+No Node, no setup, no terminal. Maintainers: push a `v*` git tag and GitHub
+Actions builds all three and attaches them to a Release automatically.
+
+## Run from source / self-host the web app
+
+The web version adds a Control Panel + shareable URL (handy for phone access).
+
+## Quick start (web)
 
 ```bash
 git clone https://github.com/ShanDePaal/RWA-Tokenization-Workflow.git
@@ -92,6 +112,18 @@ Next.js 16 · React 19 · TypeScript · Tailwind · Anthropic SDK · cookie/HMAC
 Generated code targets Solidity + Hardhat + Foundry, React/Next.js, Node.js,
 and the ERC-3643 (T-REX) token standard. Coding teams run under
 [Ponytail](https://github.com/DietrichGebert/ponytail) Ultra (code minimalism).
+
+## Building the desktop app yourself
+
+```bash
+npm install
+npm run dist        # builds the installer for YOUR current OS into dist-electron/
+```
+
+`npm run desktop:dev` runs the Electron app against a fresh build without
+packaging. Cross-platform installers are produced by the GitHub Actions workflow
+(`.github/workflows/release.yml`) on a `v*` tag — macOS specifically must be
+built on macOS, which the CI runner handles.
 
 ## Cost & security
 
