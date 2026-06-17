@@ -1,70 +1,28 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { PIPELINE, STATUS_META, AgentStatus, Stage } from "@/lib/agents";
 
-// A lightweight client-side simulation so the dashboard is alive out of the box.
-// Replace `useSimulation` with a real data feed (websocket / polling) when the
-// agent orchestration backend is wired up.
-function useSimulation() {
-  const [running, setRunning] = useState(false);
-  const [elapsed, setElapsed] = useState(0); // seconds
-  const [statuses, setStatuses] = useState<Record<string, AgentStatus>>({});
-  const [loops, setLoops] = useState<Record<string, number>>({});
+type StageRun = {
+  status: AgentStatus;
+  startedAt: number | null;
+  completedAt: number | null;
+  loops: number;
+};
+type RunState = {
+  id: string | null;
+  startedAt: number | null;
+  phase: "idle" | "running" | "awaiting-approval" | "complete" | "aborted";
+  stages: Record<string, StageRun>;
+};
 
-  // ordered worker stages (skip the master manager which is always "running")
-  const order = useMemo(() => PIPELINE.filter((s) => s.id !== "agent-0"), []);
-
-  function reset() {
-    setRunning(false);
-    setElapsed(0);
-    setStatuses({});
-    setLoops({});
-  }
-
-  function start() {
-    reset();
-    setRunning(true);
-  }
-
-  useEffect(() => {
-    if (!running) return;
-    const t = setInterval(() => setElapsed((e) => e + 1), 1000);
-    return () => clearInterval(t);
-  }, [running]);
-
-  // advance the simulated pipeline roughly every 2.2s
-  useEffect(() => {
-    if (!running) return;
-    const t = setInterval(() => {
-      setStatuses((prev) => {
-        const next = { ...prev };
-        const idx = order.findIndex(
-          (s) => next[s.id] !== "complete"
-        );
-        if (idx === -1) {
-          setRunning(false);
-          return prev;
-        }
-        const s = order[idx];
-        const cur = next[s.id];
-        // engineering teams and tokenomics show a loop before completing
-        const loopable = s.team || s.id === "agent-3-5" || s.id === "agent-7-5";
-        if (!cur) {
-          next[s.id] = "running";
-        } else if (cur === "running" && loopable) {
-          next[s.id] = "looping";
-          setLoops((l) => ({ ...l, [s.id]: (l[s.id] || 0) + 1 }));
-        } else {
-          next[s.id] = "complete";
-        }
-        return next;
-      });
-    }, 2200);
-    return () => clearInterval(t);
-  }, [running, order]);
-
-  return { running, elapsed, statuses, loops, start, reset };
+async function post(action: string) {
+  const res = await fetch("/api/run", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action }),
+  });
+  return res.json();
 }
 
 function fmt(sec: number) {
@@ -75,38 +33,72 @@ function fmt(sec: number) {
 }
 
 export default function PipelineView() {
-  const sim = useSimulation();
+  const [state, setState] = useState<RunState | null>(null);
+  const [elapsed, setElapsed] = useState(0);
+  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const completed = PIPELINE.filter(
-    (s) => s.id !== "agent-0" && sim.statuses[s.id] === "complete"
-  ).length;
+  const load = useCallback(async () => {
+    const res = await fetch("/api/run");
+    if (res.ok) setState(await res.json());
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  // drive ticks + elapsed while running
+  useEffect(() => {
+    if (timer.current) clearInterval(timer.current);
+    if (state?.phase === "running") {
+      timer.current = setInterval(async () => setState(await post("tick")), 1500);
+    }
+    return () => {
+      if (timer.current) clearInterval(timer.current);
+    };
+  }, [state?.phase]);
+
+  useEffect(() => {
+    const t = setInterval(() => {
+      if (state?.startedAt && state.phase !== "complete" && state.phase !== "idle") {
+        setElapsed(Math.floor((Date.now() - state.startedAt) / 1000));
+      }
+    }, 1000);
+    return () => clearInterval(t);
+  }, [state?.startedAt, state?.phase]);
+
+  const stages = state?.stages || {};
   const total = PIPELINE.length - 1;
+  const completed = PIPELINE.filter(
+    (s) => s.id !== "agent-0" && stages[s.id]?.status === "complete"
+  ).length;
+  const running = state?.phase === "running" || state?.phase === "awaiting-approval";
 
   return (
     <div className="space-y-6">
-      {/* control row */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-lg font-semibold tracking-tight">Pipeline</h2>
-          <p className="text-sm text-muted">
-            {completed}/{total} stages complete
-          </p>
+          <p className="text-sm text-muted">{completed}/{total} stages complete</p>
         </div>
         <div className="flex items-center gap-3">
           <div className="rounded-lg border border-border bg-panel px-3 py-2 font-mono text-sm tabular-nums">
             <span className="text-muted text-xs mr-2">elapsed</span>
-            {fmt(sim.elapsed)}
+            {fmt(elapsed)}
           </div>
-          {!sim.running ? (
+          {!running ? (
             <button
-              onClick={sim.start}
+              onClick={async () => {
+                const s = await post("start");
+                setState(s);
+                setElapsed(0);
+              }}
               className="rounded-lg bg-accent hover:bg-accent-hover text-white text-sm font-medium px-4 py-2 transition-colors"
             >
-              Start run
+              {state?.phase === "complete" ? "Run again" : "Start run"}
             </button>
           ) : (
             <button
-              onClick={sim.reset}
+              onClick={async () => setState(await post("reset"))}
               className="rounded-lg border border-border hover:border-border-light text-sm font-medium px-4 py-2 transition-colors"
             >
               Stop
@@ -115,17 +107,29 @@ export default function PipelineView() {
         </div>
       </div>
 
-      {/* master manager banner */}
-      <MasterCard running={sim.running} />
+      <MasterCard running={running} phase={state?.phase} />
 
-      {/* pipeline list */}
+      {/* approval gate banner */}
+      {state?.phase === "awaiting-approval" && (
+        <div className="rounded-xl border border-warning/40 bg-warning/10 p-4 flex items-center justify-between gap-4">
+          <p className="text-sm text-warning">
+            Tokenization Specialist is awaiting your approval to proceed to Legal + Business Dev.
+          </p>
+          <button
+            onClick={async () => setState(await post("approve"))}
+            className="rounded-lg bg-warning hover:opacity-90 text-black text-sm font-medium px-4 py-2 transition-opacity"
+          >
+            Approve strategy
+          </button>
+        </div>
+      )}
+
       <div className="space-y-2">
         {PIPELINE.filter((s) => s.id !== "agent-0").map((s) => (
           <AgentRow
             key={s.id}
             stage={s}
-            status={sim.statuses[s.id] || "pending"}
-            loops={sim.loops[s.id] || 0}
+            run={stages[s.id] || { status: "pending", startedAt: null, completedAt: null, loops: 0 }}
           />
         ))}
       </div>
@@ -133,17 +137,13 @@ export default function PipelineView() {
   );
 }
 
-function MasterCard({ running }: { running: boolean }) {
+function MasterCard({ running, phase }: { running: boolean; phase?: string }) {
   const master = PIPELINE.find((s) => s.id === "agent-0")!;
   return (
     <div className="rounded-xl border border-border bg-gradient-to-b from-panel to-bg p-4">
       <div className="flex items-start justify-between gap-4">
         <div className="flex items-start gap-3">
-          <span
-            className={`mt-1.5 h-2 w-2 rounded-full ${
-              running ? "bg-success dot-live" : "bg-muted"
-            }`}
-          />
+          <span className={`mt-1.5 h-2 w-2 rounded-full ${running ? "bg-success dot-live" : "bg-muted"}`} />
           <div>
             <div className="flex items-center gap-2">
               <h3 className="text-sm font-medium">{master.label}</h3>
@@ -151,77 +151,91 @@ function MasterCard({ running }: { running: boolean }) {
                 oversight
               </span>
             </div>
-            <p className="text-xs text-muted mt-1 max-w-2xl leading-relaxed">
-              {master.summary}
-            </p>
+            <p className="text-xs text-muted mt-1 max-w-2xl leading-relaxed">{master.summary}</p>
           </div>
         </div>
-        <div className="text-right">
-          <p className="text-[11px] text-muted">{running ? "Monitoring" : "Idle"}</p>
-        </div>
+        <p className="text-[11px] text-muted capitalize">{phase === "complete" ? "Done" : running ? "Monitoring" : "Idle"}</p>
       </div>
     </div>
   );
 }
 
-function AgentRow({
-  stage,
-  status,
-  loops,
-}: {
-  stage: Stage;
-  status: AgentStatus;
-  loops: number;
-}) {
+type NewsItem = { title: string; source: string; url: string; date: string; summary: string };
+type Knowledge = { label: string; asOf: string; items: NewsItem[]; live: boolean };
+
+function AgentRow({ stage, run }: { stage: Stage; run: StageRun }) {
   const [open, setOpen] = useState(false);
-  const meta = STATUS_META[status];
-  const live = status === "running" || status === "looping";
+  const [knowledge, setKnowledge] = useState<Knowledge | null>(null);
+  const meta = STATUS_META[run.status];
+  const live = run.status === "running" || run.status === "looping";
+
+  useEffect(() => {
+    if (open && !knowledge) {
+      fetch(`/api/knowledge/${stage.id}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => d && setKnowledge(d))
+        .catch(() => {});
+    }
+  }, [open, knowledge, stage.id]);
 
   return (
     <div className="rounded-xl border border-border bg-panel hover:border-border-light transition-colors">
-      <button
-        onClick={() => setOpen((o) => !o)}
-        className="w-full flex items-center gap-4 px-4 py-3 text-left"
-      >
+      <button onClick={() => setOpen((o) => !o)} className="w-full flex items-center gap-4 px-4 py-3 text-left">
         <span className={`h-2 w-2 rounded-full ${meta.dot} ${live ? "dot-live" : ""}`} />
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
             <span className="text-sm font-medium truncate">{stage.label}</span>
             {stage.humanGate && (
-              <span className="text-[10px] text-warning border border-warning/40 rounded px-1.5 py-0.5">
-                approval gate
-              </span>
+              <span className="text-[10px] text-warning border border-warning/40 rounded px-1.5 py-0.5">approval gate</span>
             )}
             {stage.ponytail && stage.ponytail !== "off" && (
-              <span className="text-[10px] text-info border border-info/40 rounded px-1.5 py-0.5">
-                ponytail {stage.ponytail}
-              </span>
+              <span className="text-[10px] text-info border border-info/40 rounded px-1.5 py-0.5">ponytail {stage.ponytail}</span>
             )}
           </div>
           <span className="text-xs text-muted">{stage.role}</span>
         </div>
-        {loops > 0 && (
-          <span className="text-[11px] text-info font-mono">loop ×{loops}</span>
-        )}
+        {run.loops > 0 && <span className="text-[11px] text-info font-mono">loop ×{run.loops}</span>}
         <span className={`text-xs ${meta.color}`}>{meta.label}</span>
       </button>
       {open && (
         <div className="px-4 pb-4 pt-1 border-t border-border/60">
           <p className="text-xs text-muted-light leading-relaxed mb-3">{stage.summary}</p>
           {stage.team && (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 mb-3">
               <span className="text-[11px] text-muted">{stage.team.manager}</span>
               <span className="text-muted">·</span>
               {stage.team.members.map((m) => (
-                <span
-                  key={m}
-                  className="text-[11px] border border-border rounded px-1.5 py-0.5 text-muted-light"
-                >
-                  {m}
-                </span>
+                <span key={m} className="text-[11px] border border-border rounded px-1.5 py-0.5 text-muted-light">{m}</span>
               ))}
             </div>
           )}
+
+          {/* knowledge feed */}
+          <div className="rounded-lg border border-border bg-bg p-3">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-[11px] font-medium text-muted-light">
+                {knowledge ? knowledge.label : "Loading latest…"}
+              </span>
+              {knowledge && (
+                <span className="text-[10px] text-muted flex items-center gap-1.5">
+                  <span className={`h-1.5 w-1.5 rounded-full ${knowledge.live ? "bg-success" : "bg-muted"}`} />
+                  {knowledge.live ? "live" : "snapshot"} · as of {knowledge.asOf}
+                </span>
+              )}
+            </div>
+            <ul className="space-y-2">
+              {knowledge?.items.map((it) => (
+                <li key={it.url} className="text-[11px]">
+                  <a href={it.url} target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">
+                    {it.title}
+                  </a>
+                  <span className="text-muted"> — {it.source}, {it.date}</span>
+                  <p className="text-muted-light mt-0.5 leading-relaxed">{it.summary}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+
           <div className="mt-3 flex gap-4 text-[11px] text-muted">
             <span>expected ~{stage.expectedMin}m</span>
             <span>flag at {stage.flagAtMin}m</span>
