@@ -4,6 +4,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { ROLES, MODELS } from "./roles";
 import { getInputs } from "./inputs";
+import { getDocsContext } from "./docs";
 import { refreshAgentKnowledge } from "@/lib/knowledge";
 
 // CLAUDE_MODEL, if set, force-pins every agent (handy for cost control / testing).
@@ -82,8 +83,11 @@ export async function executeStage(
   const role = ROLES[stageId];
   if (!role) return `_(no role defined for ${stageId})_`;
   const knowledge = await knowledgeBlock(stageId);
+  // Supporting documents grounding — for the reasoning agents, not the code teams.
+  const docs = role.team ? "" : getDocsContext();
+  const docsBlock = docs ? `\n\n## Supporting documents (operator-uploaded)\n${docs}` : "";
   const user =
-    `${inputsBlock()}${contextBlock(role.needs, outputs)}${knowledge}\n\n` +
+    `${inputsBlock()}${contextBlock(role.needs, outputs)}${docsBlock}${knowledge}\n\n` +
     `## Your task\nProduce ${role.deliverable}. Be concrete and concise — this output feeds ` +
     `downstream agents.${extra ? `\n\n${extra}` : ""}`;
   return call(modelFor(stageId), role.system, user);

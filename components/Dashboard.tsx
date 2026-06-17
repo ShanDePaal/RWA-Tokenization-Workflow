@@ -5,15 +5,17 @@ import { useRouter } from "next/navigation";
 import PipelineView from "./PipelineView";
 import TokenomicsPanel from "./TokenomicsPanel";
 import PropertyPanel from "./PropertyPanel";
+import DocumentsPanel from "./DocumentsPanel";
 import AlertsPanel from "./AlertsPanel";
 import ChatHelp from "./ChatHelp";
 
-type Tab = "pipeline" | "tokenomics" | "property" | "alerts";
+type Tab = "pipeline" | "property" | "documents" | "tokenomics" | "alerts";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "pipeline", label: "Pipeline" },
-  { id: "tokenomics", label: "Tokenomics" },
   { id: "property", label: "Property" },
+  { id: "documents", label: "Documents" },
+  { id: "tokenomics", label: "Tokenomics" },
   { id: "alerts", label: "Alerts" },
 ];
 
@@ -73,8 +75,9 @@ export default function Dashboard() {
       {/* content */}
       <main className="flex-1 mx-auto w-full max-w-7xl px-6 py-8">
         {tab === "pipeline" && <PipelineView />}
-        {tab === "tokenomics" && <TokenomicsPanel />}
         {tab === "property" && <PropertyPanel />}
+        {tab === "documents" && <DocumentsPanel />}
+        {tab === "tokenomics" && <TokenomicsPanel />}
         {tab === "alerts" && <AlertsPanel />}
       </main>
 

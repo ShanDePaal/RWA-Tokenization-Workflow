@@ -16,10 +16,12 @@ Smart Contract / Frontend / Backend coding teams (run in parallel, each a coder+
 Ponytail Ultra code minimalism) → Test Team → Independent Smart Contract Auditor (one-pass security
 gate) → Agent 8 Deployment → Agent 9 Final Validation.
 
-USING IT: (1) Property tab — fill details, click Save inputs. (2) Tokenomics tab — set token supply,
-price, fees; it autosaves and the red-flag panel turns green when sound. (3) Pipeline tab — click
-Start run; approve at Agent 1.5; expand any agent row to read its live output. (4) Alerts tab — live
-flags from the Master Manager.
+USING IT: (1) Property tab — fill details, click Save inputs. (2) Documents tab — upload supporting
+files (appraisals, leases, deeds, legal opinions) as PDF/image/text; their text is extracted and fed
+to the analysis, legal, business-dev, tokenomics, and validation agents. (3) Tokenomics tab — set token
+supply, price, fees; it autosaves and the red-flag panel turns green when sound. (4) Pipeline tab —
+click Start run; approve at Agent 1.5; expand any agent row to read its live output. (5) Alerts tab —
+live flags from the Master Manager.
 
 MODELS: each agent uses an optimized model — Opus 4.8 for high-stakes reasoning/security (Specialist,
 Legal, Tokenomics, Smart Contract team, audit gate, Final Validation), Sonnet 4.6 for mid-tier (Business
