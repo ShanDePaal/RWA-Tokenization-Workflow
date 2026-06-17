@@ -1,5 +1,5 @@
-appId: com.shandepaal.rwa-workflow
-productName: RWA Tokenization Workflow
+appId: com.shandepaal.tokenforge
+productName: TokenForge
 copyright: © 2026
 
 directories:
@@ -24,7 +24,7 @@ asar: true
 win:
   target:
     - nsis
-  artifactName: "RWA-Workflow-Setup-${version}.${ext}"
+  artifactName: "TokenForge-Setup-${version}.${ext}"
 
 nsis:
   oneClick: false
@@ -35,11 +35,11 @@ mac:
   target:
     - dmg
   category: public.app-category.finance
-  artifactName: "RWA-Workflow-${version}.${ext}"
+  artifactName: "TokenForge-${version}.${ext}"
 
 linux:
   target:
     - AppImage
     - deb
   category: Office
-  artifactName: "RWA-Workflow-${version}.${ext}"
+  artifactName: "TokenForge-${version}.${ext}"

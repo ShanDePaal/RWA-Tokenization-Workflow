@@ -1,8 +1,8 @@
 {
-  "name": "rwa-tokenization-workflow",
+  "name": "tokenforge",
   "version": "0.1.0",
   "private": true,
-  "description": "Multi-agent RWA tokenization workflow",
+  "description": "TokenForge — multi-agent real-world-asset tokenization workflow",
   "main": "electron/main.js",
   "scripts": {
     "dev": "next dev",

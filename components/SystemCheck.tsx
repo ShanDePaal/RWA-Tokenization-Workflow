@@ -59,7 +59,7 @@ export default function SystemCheck({ onDone, embedded }: { onDone?: () => void;
       {!embedded && (
         <div className="mb-7 text-center">
           <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-border bg-panel mb-4">
-            <span className="text-accent text-lg font-semibold">R</span>
+            <span className="text-accent text-lg font-semibold">T</span>
           </div>
           <h1 className="text-xl font-semibold tracking-tight">System check</h1>
           <p className="text-sm text-muted mt-1">Let&apos;s make sure your device is set up for a smooth run.</p>

@@ -64,11 +64,11 @@ export default function Dashboard() {
         <div className="mx-auto max-w-7xl px-6 h-14 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-border bg-bg">
-              <span className="text-accent text-sm font-semibold">R</span>
+              <span className="text-accent text-sm font-semibold">T</span>
             </div>
-            <span className="text-sm font-medium">RWA Tokenization Workflow</span>
+            <span className="text-sm font-medium">TokenForge</span>
             <span className="text-xs text-muted border border-border rounded-md px-2 py-0.5">
-              control dashboard
+              RWA tokenization
             </span>
           </div>
           <button

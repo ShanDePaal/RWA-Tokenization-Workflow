@@ -3,8 +3,8 @@ import { isAuthenticated } from "@/lib/auth";
 import Anthropic from "@anthropic-ai/sdk";
 import { hasClaude } from "@/lib/claude";
 
-const SYSTEM = `You are the built-in help assistant for the "RWA Tokenization Workflow" dashboard —
-a multi-agent system that takes a real-world property and runs it end-to-end through tokenization.
+const SYSTEM = `You are the built-in help assistant for "TokenForge" —
+a multi-agent desktop app that takes a real-world property and runs it end-to-end through tokenization.
 
 Help the user operate the dashboard. Be concise and concrete. What you know:
 

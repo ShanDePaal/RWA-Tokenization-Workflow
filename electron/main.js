@@ -1,4 +1,4 @@
-// Electron desktop wrapper for the RWA Tokenization Workflow.
+// Electron desktop wrapper for TokenForge.
 //
 // Runs the bundled Next "standalone" server using Electron's own Node (so end
 // users need nothing installed), shows a first-run setup screen to collect the
@@ -111,7 +111,7 @@ function createWindow() {
     width: 1280,
     height: 860,
     backgroundColor: "#0a0a0a",
-    title: "RWA Tokenization Workflow",
+    title: "TokenForge",
     webPreferences: { preload: path.join(__dirname, "preload.js") },
   });
   // open external links in the real browser

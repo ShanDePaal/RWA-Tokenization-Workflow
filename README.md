@@ -1,4 +1,4 @@
-# RWA Tokenization Workflow
+# TokenForge
 
 A downloadable desktop app: a multi-agent system that takes a real-world property
 and runs it end-to-end through tokenization — analysis, strategy, legal/SPV
@@ -18,9 +18,9 @@ to the dashboard.
 
 | OS | Installer |
 | --- | --- |
-| Windows | `RWA-Workflow-Setup-*.exe` |
-| macOS | `RWA-Workflow-*.dmg` (unsigned — right-click → Open the first time) |
-| Linux | `RWA-Workflow-*.AppImage` or `*.deb` |
+| Windows | `TokenForge-Setup-*.exe` |
+| macOS | `TokenForge-*.dmg` (unsigned — right-click → Open the first time) |
+| Linux | `TokenForge-*.AppImage` or `*.deb` |
 
 No Node, no setup, no terminal — everything runs locally inside the app.
 
