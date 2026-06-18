@@ -7,10 +7,11 @@
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { PIPELINE, AgentStatus, Stage } from "@/lib/agents";
-import { executeStage, auditWork } from "./executor";
+import { executeStage, auditWork, distillOutput } from "./executor";
 import { getSettings } from "./settings";
 import { getInputs } from "./inputs";
 import { dataFile } from "./datadir";
+import * as memo from "./memo";
 import { hasClaude } from "@/lib/claude";
 
 // the parallel coding teams (Test Team is not one of these)
@@ -141,6 +142,9 @@ export function exportReport(): { filename: string; markdown: string } {
     if (out) { md += `\n### ${s.label}\n\n${out}\n`; any = true; }
   }
   if (!any) md += `\n_No agent outputs yet — run the pipeline first._\n`;
+  if (memo.hasEntries()) {
+    md += `\n## Deal Memo (distilled handoff state)\n\n${memo.memoEntriesMarkdown()}\n`;
+  }
   const filename = `tokenforge-run-${now.toISOString().slice(0, 10)}.md`;
   return { filename, markdown: md };
 }
@@ -154,6 +158,7 @@ export function getStageOutputs(): { id: string; label: string; output: string }
 export function reset(): RunState {
   approvalResolve = null;
   STATE = blank();
+  memo.clearAll(); // fresh run → fresh Deal Memo
   save(true); // clears the checkpoint
   return STATE;
 }
@@ -184,6 +189,7 @@ export function approve(): RunState {
 // Continue an interrupted run: keep completed stages, re-run the rest.
 export function resume(): RunState {
   if (STATE.phase === "running") return STATE; // already going
+  const rerun: string[] = [];
   for (const s of STAGES) {
     const run = STATE.stages[s.id];
     if (run.status !== "complete") {
@@ -193,8 +199,10 @@ export function resume(): RunState {
       run.loops = 0;
       delete run.output;
       delete run.note;
+      rerun.push(s.id);
     }
   }
+  memo.clearEntries(rerun); // drop memo notes for stages we're about to re-run
   approvalResolve = null;
   STATE.live = hasClaude();
   if (!STATE.live) {
@@ -278,6 +286,16 @@ async function runOneStage(s: Stage): Promise<void> {
         });
         if ((STATE.phase as RunState["phase"]) === "aborted") return;
       }
+    }
+    // Distill this deliverable into the rolling Deal Memo BEFORE marking the
+    // stage complete, so a dependent that becomes eligible the instant this
+    // status flips reads the compact note rather than racing ahead and falling
+    // back to the full output.
+    try {
+      const note = await distillOutput(s.label, run.output || "");
+      if (note) memo.setEntry(s.id, s.label, note);
+    } catch {
+      /* memo is best-effort; the run continues regardless */
     }
     run.status = "complete";
     run.completedAt = Date.now();

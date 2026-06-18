@@ -6,7 +6,17 @@ import { ROLES, MODELS } from "./roles";
 import { getInputs } from "./inputs";
 import { getDocsContext } from "./docs";
 import { getSettings } from "./settings";
+import { getEntry as getMemoEntry } from "./memo";
 import { refreshAgentKnowledge } from "@/lib/knowledge";
+
+// Edges where the downstream agent needs the FULL upstream output, not a
+// distilled note — precision-critical handoffs where a lossy summary could
+// corrupt the deliverable (the contract team needs exact tokenomics + legal
+// structure; Business Dev drafts from the exact legal roadmap).
+const FULL_FIDELITY: Record<string, string[]> = {
+  "agent-3": ["agent-2"],
+  "team-sc": ["agent-3-5", "agent-2"],
+};
 
 // CLAUDE_MODEL, if set, force-pins every agent (handy for cost control / testing).
 // Otherwise each agent uses its optimized model from MODELS.
@@ -31,9 +41,19 @@ function textOf(content: Anthropic.ContentBlock[]): string {
     .trim();
 }
 
-function contextBlock(needs: string[], outputs: Record<string, string>): string {
+// Build the upstream context for a stage. For most edges this injects the
+// distilled Deal Memo note (far fewer tokens); for precision-critical edges it
+// injects the full output. Falls back to the full output if no note exists yet.
+function contextBlock(stageId: string, needs: string[], outputs: Record<string, string>): string {
+  const full = FULL_FIDELITY[stageId] || [];
   const parts = needs
-    .map((id) => outputs[id] && `### Output from ${id}\n${outputs[id]}`)
+    .map((id) => {
+      const note = getMemoEntry(id);
+      const useFull = full.includes(id) || !note;
+      const body = useFull ? outputs[id] : note;
+      if (!body) return "";
+      return `### ${useFull ? "Output from" : "Distilled note from"} ${id}\n${body}`;
+    })
     .filter(Boolean);
   return parts.length ? `\n\n## Upstream context\n${parts.join("\n\n")}` : "";
 }
@@ -116,10 +136,31 @@ export async function executeStage(
   const docs = role.team ? "" : getDocsContext();
   const docsBlock = docs ? `\n\n## Supporting documents (operator-uploaded)\n${docs}` : "";
   const user =
-    `${inputsBlock()}${contextBlock(role.needs, outputs)}${docsBlock}${knowledge}\n\n` +
+    `${inputsBlock()}${contextBlock(stageId, role.needs, outputs)}${docsBlock}${knowledge}\n\n` +
     `## Your task\nProduce ${role.deliverable}. Be concrete and concise — this output feeds ` +
     `downstream agents.${extra ? `\n\n${extra}` : ""}`;
   return call(modelFor(stageId), role.system, user, 6000, onDelta);
+}
+
+// Compress a finished agent's deliverable into a short handoff note for the Deal
+// Memo. Runs on Haiku (cheap) and is instructed to keep hard facts verbatim so
+// downstream agents lose reasoning/prose, not numbers or decisions.
+export async function distillOutput(label: string, output: string): Promise<string> {
+  if (!output.trim()) return "";
+  const system =
+    "You compress one RWA-tokenization agent's deliverable into a compact handoff note for downstream agents. " +
+    "Keep it under ~180 words. PRESERVE VERBATIM every hard fact a later agent needs: numbers, percentages, token " +
+    "math, addresses, the chosen jurisdiction/securities exemption/token standard/legal structure, and any decision " +
+    "line (e.g. RECOMMENDED STRATEGY:, RECOMMENDED PLATFORM FEE:, VERDICT:, GATE:, FINAL:). Drop reasoning, restated " +
+    "context, and prose. Output only the note, no preamble.";
+  const userText = `## ${label} — full deliverable\n\n${output}\n\n## Task\nCompress it into the handoff note.`;
+  try {
+    return await call("claude-haiku-4-5", system, userText, 700);
+  } catch {
+    // Distillation failed — degrade to a truncated raw output so downstream
+    // agents still get the gist rather than nothing.
+    return output.slice(0, 1500);
+  }
 }
 
 // Auditor verdict for an engineering team. Returns whether the work is clean

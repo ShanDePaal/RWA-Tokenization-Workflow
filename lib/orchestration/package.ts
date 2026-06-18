@@ -5,6 +5,7 @@
 import JSZip from "jszip";
 import { getInputs } from "./inputs";
 import { exportReport, getStageOutputs } from "./engine";
+import * as memo from "./memo";
 import { extractSolFiles, extractCodeFiles } from "./pkg/extract";
 import { textToPdf } from "./pkg/pdf";
 import { hardhatScaffold } from "./pkg/scaffold";
@@ -18,6 +19,12 @@ export async function buildExportPackage(): Promise<{ filename: string; base64: 
 
   // report/
   zip.file("report/tokenization-run-report.md", exportReport().markdown);
+
+  // deal memo — the distilled handoff state, human-readable
+  if (memo.hasEntries()) {
+    zip.file("report/deal-memo.md", memo.renderMarkdown());
+    present.push("report/deal-memo.md");
+  }
 
   // contracts/ — Hardhat scaffold + extracted .sol files
   const scText = out("team-sc");
