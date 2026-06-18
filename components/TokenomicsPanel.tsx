@@ -113,8 +113,37 @@ function Stat({
 export default function TokenomicsPanel() {
   const [v, setV] = useState<Inputs>(DEFAULTS);
   const [jurisdiction, setJurisdiction] = useState("US");
+  const [extracting, setExtracting] = useState(false);
+  const [extractMsg, setExtractMsg] = useState<string | null>(null);
   const set = (k: keyof Inputs) => (n: number) => setV((p) => ({ ...p, [k]: n }));
   const setStr = (k: keyof Inputs) => (val: string) => setV((p) => ({ ...p, [k]: val }));
+
+  // Pull tokenomics inputs from the operator's uploaded documents (the Tokenomics
+  // Agent reads them). Patches only the fields it could determine; the debounced
+  // autosave then persists them. The operator can adjust any value afterward.
+  const pullFromDocs = async () => {
+    setExtracting(true);
+    setExtractMsg(null);
+    try {
+      const r = await fetch("/api/extract-inputs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ target: "tokenomics" }),
+      });
+      const d = await r.json();
+      const n = d?.filled?.length ?? 0;
+      if (n > 0) {
+        setV((p) => ({ ...p, ...(d.fields as Partial<Inputs>) }));
+        setExtractMsg(`${d.agent} filled ${n} field${n === 1 ? "" : "s"} from your documents — adjust as needed.`);
+      } else {
+        setExtractMsg(d?.note || "Nothing could be extracted from the documents.");
+      }
+    } catch {
+      setExtractMsg("Extraction failed — try again.");
+    } finally {
+      setExtracting(false);
+    }
+  };
   const cur = currencyFor(jurisdiction);
   const money = (n: number) => formatMoney(n, jurisdiction);
 
@@ -186,7 +215,18 @@ export default function TokenomicsPanel() {
       <div className="grid gap-6 lg:grid-cols-2">
         {/* inputs */}
         <div className="rounded-xl border border-border bg-panel p-5 space-y-4">
-          <h3 className="text-sm font-medium">Inputs</h3>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-medium">Inputs</h3>
+            <button
+              onClick={pullFromDocs}
+              disabled={extracting}
+              title="Let the Tokenomics Agent read your uploaded documents and fill these inputs"
+              className="rounded-lg border border-border hover:border-accent text-xs font-medium px-3 py-1.5 transition-colors disabled:opacity-50"
+            >
+              {extracting ? "Reading documents…" : "Extract from documents"}
+            </button>
+          </div>
+          {extractMsg && <p className="text-xs text-muted">{extractMsg}</p>}
           <div className="grid grid-cols-2 gap-4">
             <Field label="Asset value" value={v.assetValue} onChange={set("assetValue")} suffix={cur.code} step={1000} />
             <Field label="Annual rent" value={v.annualRent} onChange={set("annualRent")} suffix={cur.code} step={1000} />

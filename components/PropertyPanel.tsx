@@ -149,9 +149,47 @@ export default function PropertyPanel() {
   const [p, setP] = useState<Property>(DEFAULTS);
   const [s, setS] = useState<Structure>(STRUCT_DEFAULTS);
   const [saved, setSaved] = useState(false);
+  const [extracting, setExtracting] = useState(false);
+  const [extractMsg, setExtractMsg] = useState<string | null>(null);
   const set = <K extends keyof Property>(k: K) => (val: Property[K]) => {
     setP((prev) => ({ ...prev, [k]: val }));
     setSaved(false);
+  };
+
+  // Pull property inputs from the operator's uploaded documents (the Property
+  // Analyst reads them). Only patches the fields the agent could determine; the
+  // operator reviews and saves. Currency follows any jurisdiction it filled.
+  const pullFromDocs = async () => {
+    setExtracting(true);
+    setExtractMsg(null);
+    try {
+      const r = await fetch("/api/extract-inputs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ target: "property" }),
+      });
+      const d = await r.json();
+      const fields = (d?.fields ?? {}) as Partial<Property>;
+      const n = d?.filled?.length ?? 0;
+      if (n > 0) {
+        setP((prev) => {
+          const next = { ...prev, ...fields };
+          if (fields.jurisdiction) {
+            next.currency = currencyFor(fields.jurisdiction).code;
+            if (!isUS(fields.jurisdiction)) next.state = fields.state ?? "";
+          }
+          return next;
+        });
+        setSaved(false);
+        setExtractMsg(`${d.agent} filled ${n} field${n === 1 ? "" : "s"} from your documents — review and Save.`);
+      } else {
+        setExtractMsg(d?.note || "Nothing could be extracted from the documents.");
+      }
+    } catch {
+      setExtractMsg("Extraction failed — try again.");
+    } finally {
+      setExtracting(false);
+    }
   };
   const setStruct = (k: keyof Structure) => (val: string) => {
     setS((prev) => ({ ...prev, [k]: val }));
@@ -194,20 +232,31 @@ export default function PropertyPanel() {
             Inputs the Property Analyst and Tokenization Specialist work from.
           </p>
         </div>
-        <button
-          onClick={async () => {
-            await fetch("/api/inputs", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ property: p, structure: s }),
-            });
-            setSaved(true);
-          }}
-          className="rounded-lg bg-accent hover:bg-accent-hover text-white text-sm font-medium px-4 py-2 transition-colors"
-        >
-          {saved ? "Saved ✓" : "Save inputs"}
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={pullFromDocs}
+            disabled={extracting}
+            title="Let the Property Analyst read your uploaded documents and fill these inputs"
+            className="rounded-lg border border-border hover:border-accent text-sm font-medium px-4 py-2 transition-colors disabled:opacity-50"
+          >
+            {extracting ? "Reading documents…" : "Extract from documents"}
+          </button>
+          <button
+            onClick={async () => {
+              await fetch("/api/inputs", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ property: p, structure: s }),
+              });
+              setSaved(true);
+            }}
+            className="rounded-lg bg-accent hover:bg-accent-hover text-white text-sm font-medium px-4 py-2 transition-colors"
+          >
+            {saved ? "Saved ✓" : "Save inputs"}
+          </button>
+        </div>
       </div>
+      {extractMsg && <p className="text-xs text-muted -mt-3">{extractMsg}</p>}
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2 rounded-xl border border-border bg-panel p-5 grid grid-cols-2 gap-4">
