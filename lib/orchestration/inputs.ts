@@ -32,6 +32,21 @@ export type WorkflowInputs = {
     platformFeeUnknown: boolean;
     mgmtFeePct: number;
     ownerRetainPct: number;
+    ownerRetentionOffChain: boolean;
+    minInvestment: number;
+    raiseTarget: number;
+    distributionFrequency: string;
+  };
+  // Major structural choices. Any field may be set to "Agent recommends" — the
+  // Tokenization Specialist then picks it from the rest of the deal and surfaces
+  // it for operator approval at the gate. Minor unspecified details are decided
+  // there too.
+  structure: {
+    assetClass: string;
+    instrument: string;
+    tokenStandard: string;
+    chain: string;
+    exemption: string;
   };
 };
 
@@ -60,6 +75,17 @@ let INPUTS: WorkflowInputs = {
     platformFeeUnknown: false,
     mgmtFeePct: 8,
     ownerRetainPct: 20,
+    ownerRetentionOffChain: false,
+    minInvestment: 0,
+    raiseTarget: 0,
+    distributionFrequency: "Agent recommends",
+  },
+  structure: {
+    assetClass: "Real estate",
+    instrument: "Agent recommends",
+    tokenStandard: "Agent recommends",
+    chain: "Agent recommends",
+    exemption: "Agent recommends",
   },
 };
 
@@ -69,6 +95,7 @@ try {
   INPUTS = {
     property: { ...INPUTS.property, ...(saved.property || {}) },
     tokenomics: { ...INPUTS.tokenomics, ...(saved.tokenomics || {}) },
+    structure: { ...INPUTS.structure, ...(saved.structure || {}) },
   };
 } catch {
   /* no saved inputs yet */
@@ -82,6 +109,7 @@ export function setInputs(patch: Partial<WorkflowInputs>): WorkflowInputs {
   INPUTS = {
     property: { ...INPUTS.property, ...(patch.property || {}) },
     tokenomics: { ...INPUTS.tokenomics, ...(patch.tokenomics || {}) },
+    structure: { ...INPUTS.structure, ...(patch.structure || {}) },
   };
   try {
     writeFileSync(FILE, JSON.stringify(INPUTS));

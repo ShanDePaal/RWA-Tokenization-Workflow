@@ -59,11 +59,15 @@ function contextBlock(stageId: string, needs: string[], outputs: Record<string, 
 }
 
 function inputsBlock(): string {
-  const { property, tokenomics } = getInputs();
+  const { property, tokenomics, structure } = getInputs();
   return (
     `## Deal inputs\n` +
     `Property: ${JSON.stringify(property)}\n` +
-    `Tokenomics: ${JSON.stringify(tokenomics)}`
+    `Tokenomics: ${JSON.stringify(tokenomics)}\n` +
+    `Structure: ${JSON.stringify(structure)}\n` +
+    `(Any structural field set to "Agent recommends" — or left at 0/unspecified — is for you to decide ` +
+    `from the rest of the deal where it is your responsibility; the Tokenization Specialist consolidates and ` +
+    `presents all such choices for operator approval at the gate.)`
   );
 }
 

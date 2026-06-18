@@ -1,7 +1,27 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { JURISDICTIONS, US_STATES, currencyFor, formatMoney, isUS } from "@/lib/currency";
+
+// Major structural choices. Any of these can be left on "Agent recommends" — the
+// Tokenization Specialist then picks it from the rest of the deal and confirms at
+// the approval gate. (Must match the server sentinel in lib/orchestration/inputs.ts.)
+const AGENT = "Agent recommends";
+type Structure = { assetClass: string; instrument: string; tokenStandard: string; chain: string; exemption: string };
+const STRUCT_DEFAULTS: Structure = {
+  assetClass: "Real estate",
+  instrument: AGENT,
+  tokenStandard: AGENT,
+  chain: AGENT,
+  exemption: AGENT,
+};
+const STRUCT_OPTS: Record<keyof Structure, string[]> = {
+  assetClass: ["Real estate", "Private credit / debt", "Operating-company equity", "Art & collectibles", "Commodities", "Infrastructure", "Invoices / receivables", "Carbon credits", "Other", AGENT],
+  instrument: [AGENT, "Equity / ownership", "Debt / bond", "Revenue share", "Hybrid"],
+  tokenStandard: [AGENT, "ERC-3643 (T-REX)", "ERC-7943 (uRWA)", "ERC-1400", "ERC-1404", "ERC-20", "ERC-721 / 1155 (unique)"],
+  chain: [AGENT, "Ethereum", "Base", "Polygon", "Arbitrum", "Avalanche"],
+  exemption: [AGENT, "Reg D 506(c)", "Reg D 506(b)", "Reg S", "Reg A+", "Reg CF", "EU MiCA / prospectus", "Other"],
+};
 
 type Property = {
   name: string;
@@ -127,11 +147,27 @@ function Select({
 
 export default function PropertyPanel() {
   const [p, setP] = useState<Property>(DEFAULTS);
+  const [s, setS] = useState<Structure>(STRUCT_DEFAULTS);
   const [saved, setSaved] = useState(false);
   const set = <K extends keyof Property>(k: K) => (val: Property[K]) => {
     setP((prev) => ({ ...prev, [k]: val }));
     setSaved(false);
   };
+  const setStruct = (k: keyof Structure) => (val: string) => {
+    setS((prev) => ({ ...prev, [k]: val }));
+    setSaved(false);
+  };
+
+  // Hydrate from any saved deal so reopening the tab shows the real values.
+  useEffect(() => {
+    fetch("/api/inputs")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.property) setP((prev) => ({ ...prev, ...d.property }));
+        if (d?.structure) setS((prev) => ({ ...prev, ...d.structure }));
+      })
+      .catch(() => {});
+  }, []);
 
   // Currency follows the jurisdiction; switching out of the US clears the state
   // (which was a US-only dropdown selection).
@@ -163,7 +199,7 @@ export default function PropertyPanel() {
             await fetch("/api/inputs", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ property: p }),
+              body: JSON.stringify({ property: p, structure: s }),
             });
             setSaved(true);
           }}
@@ -258,6 +294,65 @@ export default function PropertyPanel() {
           </p>
         </div>
       </div>
+
+      {/* deal structure — the major tokenization decisions */}
+      <div className="rounded-xl border border-border bg-panel p-5 space-y-4">
+        <div>
+          <h3 className="text-sm font-medium">Deal structure</h3>
+          <p className="text-xs text-muted mt-0.5">
+            The major tokenization choices. Leave any on <span className="text-muted-light">“Agent recommends”</span> and
+            the Tokenization Specialist picks it from the rest of the deal — you confirm the full structure at the
+            approval gate before the build proceeds.
+          </p>
+        </div>
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <StructSelect label="Asset class" value={s.assetClass} options={STRUCT_OPTS.assetClass} onChange={setStruct("assetClass")} />
+          <StructSelect label="Instrument (what the token is)" value={s.instrument} options={STRUCT_OPTS.instrument} onChange={setStruct("instrument")} />
+          <StructSelect label="Token standard" value={s.tokenStandard} options={STRUCT_OPTS.tokenStandard} onChange={setStruct("tokenStandard")} />
+          <StructSelect label="Blockchain" value={s.chain} options={STRUCT_OPTS.chain} onChange={setStruct("chain")} />
+          <StructSelect label="Securities exemption" value={s.exemption} options={STRUCT_OPTS.exemption} onChange={setStruct("exemption")} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Select that flags when it's deferred to the agent.
+function StructSelect({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: string[];
+  onChange: (s: string) => void;
+}) {
+  const auto = value === AGENT;
+  return (
+    <div className="space-y-1.5">
+      <label className="text-xs font-medium text-muted-light flex items-center gap-1.5">
+        {label}
+        {auto && (
+          <span className="text-[9px] font-semibold tracking-wide rounded px-1 py-0.5 bg-accent/15 text-accent border border-accent/30">
+            AUTO
+          </span>
+        )}
+      </label>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={`w-full rounded-lg border bg-bg px-3 py-2 text-sm outline-none focus:border-accent transition-colors ${
+          auto ? "border-accent/40 text-accent" : "border-border"
+        }`}
+      >
+        {options.map((o) => (
+          <option key={o} value={o} className="bg-bg text-white">
+            {o}
+          </option>
+        ))}
+      </select>
     </div>
   );
 }

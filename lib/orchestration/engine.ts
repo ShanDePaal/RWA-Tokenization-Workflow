@@ -135,6 +135,8 @@ export function exportReport(): { filename: string; markdown: string } {
   for (const [k, v] of Object.entries(inp.property)) md += `- **${k}:** ${v || "—"}\n`;
   md += `\n**Tokenomics**\n\n`;
   for (const [k, v] of Object.entries(inp.tokenomics)) md += `- **${k}:** ${v}\n`;
+  md += `\n**Structure**\n\n`;
+  for (const [k, v] of Object.entries(inp.structure)) md += `- **${k}:** ${v || "—"}\n`;
   md += `\n## Agent outputs\n`;
   let any = false;
   for (const s of STAGES) {

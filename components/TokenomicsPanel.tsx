@@ -12,7 +12,14 @@ type Inputs = {
   platformFeeUnknown: boolean;
   mgmtFeePct: number;
   ownerRetainPct: number;
+  ownerRetentionOffChain: boolean;
+  minInvestment: number;
+  raiseTarget: number;
+  distributionFrequency: string;
 };
+
+const AGENT = "Agent recommends";
+const FREQ = [AGENT, "Monthly", "Quarterly", "Semi-annual", "Annual", "None / reinvest"];
 
 const DEFAULTS: Inputs = {
   assetValue: 5_000_000,
@@ -23,6 +30,10 @@ const DEFAULTS: Inputs = {
   platformFeeUnknown: false,
   mgmtFeePct: 8,
   ownerRetainPct: 20,
+  ownerRetentionOffChain: false,
+  minInvestment: 0,
+  raiseTarget: 0,
+  distributionFrequency: AGENT,
 };
 
 function Field({
@@ -33,6 +44,7 @@ function Field({
   step = 1,
   disabled,
   placeholder,
+  badge,
 }: {
   label: string;
   value: number;
@@ -41,10 +53,18 @@ function Field({
   step?: number;
   disabled?: boolean;
   placeholder?: string;
+  badge?: string;
 }) {
   return (
     <div className="space-y-1.5">
-      <label className="text-xs font-medium text-muted-light">{label}</label>
+      <label className="text-xs font-medium text-muted-light flex items-center gap-1.5">
+        {label}
+        {badge && (
+          <span className="text-[9px] font-semibold tracking-wide rounded px-1 py-0.5 bg-success/15 text-success border border-success/30">
+            {badge}
+          </span>
+        )}
+      </label>
       <div
         className={`flex items-center rounded-lg border border-border bg-bg focus-within:border-accent transition-colors ${
           disabled ? "opacity-50" : ""
@@ -94,6 +114,7 @@ export default function TokenomicsPanel() {
   const [v, setV] = useState<Inputs>(DEFAULTS);
   const [jurisdiction, setJurisdiction] = useState("US");
   const set = (k: keyof Inputs) => (n: number) => setV((p) => ({ ...p, [k]: n }));
+  const setStr = (k: keyof Inputs) => (val: string) => setV((p) => ({ ...p, [k]: val }));
   const cur = currencyFor(jurisdiction);
   const money = (n: number) => formatMoney(n, jurisdiction);
 
@@ -125,6 +146,10 @@ export default function TokenomicsPanel() {
   // that depends on it is "pending" rather than computed from a guess.
   const feeUnknown = v.platformFeeUnknown;
 
+  // Owner retention held off-chain → the owner's equity is NOT minted on-chain,
+  // so the entire on-chain token supply is liquid/tradeable (full investor float).
+  const offChain = v.ownerRetentionOffChain;
+
   // --- derived math (the checks the Tokenomics Agent runs) ---
   const impliedValuation = v.tokenSupply * v.tokenPrice;
   const valuationGap = impliedValuation - v.assetValue;
@@ -136,7 +161,7 @@ export default function TokenomicsPanel() {
   const netYieldPct = (netRent / impliedValuation) * 100;
   const yieldPerToken = netRent / v.tokenSupply;
 
-  const investorFloatPct = 100 - v.ownerRetainPct;
+  const investorFloatPct = offChain ? 100 : 100 - v.ownerRetainPct;
   const feeTotalPct = v.platformFeePct + v.mgmtFeePct;
 
   // red flags
@@ -144,7 +169,7 @@ export default function TokenomicsPanel() {
   if (!valuationMatch)
     flags.push("Token supply × price does not match asset value (>2% gap).");
   if (!feeUnknown && feeTotalPct > 30) flags.push("Fees exceed 30% of gross yield.");
-  if (v.ownerRetainPct > 80)
+  if (!offChain && v.ownerRetainPct > 80)
     flags.push("Owner retains >80% — investors can't get meaningful exposure.");
   if (!feeUnknown && netYieldPct < 4)
     flags.push("Net yield below 4% — uncompetitive vs T-bills/REITs.");
@@ -165,7 +190,13 @@ export default function TokenomicsPanel() {
           <div className="grid grid-cols-2 gap-4">
             <Field label="Asset value" value={v.assetValue} onChange={set("assetValue")} suffix={cur.code} step={1000} />
             <Field label="Annual rent" value={v.annualRent} onChange={set("annualRent")} suffix={cur.code} step={1000} />
-            <Field label="Token supply" value={v.tokenSupply} onChange={set("tokenSupply")} step={1000} />
+            <Field
+              label="Token supply"
+              value={v.tokenSupply}
+              onChange={set("tokenSupply")}
+              step={1000}
+              badge={offChain ? "LIQUID" : undefined}
+            />
             <Field label="Token price" value={v.tokenPrice} onChange={set("tokenPrice")} suffix={cur.code} step={0.1} />
             <Field
               label="Platform fee"
@@ -178,6 +209,27 @@ export default function TokenomicsPanel() {
             />
             <Field label="Mgmt fee" value={v.mgmtFeePct} onChange={set("mgmtFeePct")} suffix="%" step={0.1} />
             <Field label="Owner retains" value={v.ownerRetainPct} onChange={set("ownerRetainPct")} suffix="%" />
+            <Field label="Min investment" value={v.minInvestment} onChange={set("minInvestment")} suffix={cur.code} step={100} />
+            <Field label="Raise target" value={v.raiseTarget} onChange={set("raiseTarget")} suffix={cur.code} step={1000} />
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-muted-light flex items-center gap-1.5">
+              Distribution frequency
+              {v.distributionFrequency === AGENT && (
+                <span className="text-[9px] font-semibold tracking-wide rounded px-1 py-0.5 bg-accent/15 text-accent border border-accent/30">AUTO</span>
+              )}
+            </label>
+            <select
+              value={v.distributionFrequency}
+              onChange={(e) => setStr("distributionFrequency")(e.target.value)}
+              className={`w-full rounded-lg border bg-bg px-3 py-2 text-sm outline-none focus:border-accent transition-colors ${
+                v.distributionFrequency === AGENT ? "border-accent/40 text-accent" : "border-border"
+              }`}
+            >
+              {FREQ.map((o) => (
+                <option key={o} value={o} className="bg-bg text-white">{o}</option>
+              ))}
+            </select>
           </div>
           <label className="flex items-center gap-2 text-xs text-muted-light">
             <input
@@ -188,6 +240,22 @@ export default function TokenomicsPanel() {
             />
             Platform fee unknown — let the Tokenomics Agent recommend it
           </label>
+          <label className="flex items-center gap-2 text-xs text-muted-light">
+            <input
+              type="checkbox"
+              checked={offChain}
+              onChange={(e) => setV((p) => ({ ...p, ownerRetentionOffChain: e.target.checked }))}
+              className="accent-accent"
+            />
+            Owner retention held off-chain — on-chain token supply is fully liquid
+          </label>
+          {offChain && (
+            <p className="text-[11px] text-muted leading-relaxed">
+              The owner&apos;s {v.ownerRetainPct}% is held off-chain (not minted); the full token
+              supply is tradeable. The SC team mints only the liquid supply — no on-chain owner
+              allocation or lock-up.
+            </p>
+          )}
         </div>
 
         {/* outputs */}
@@ -209,9 +277,9 @@ export default function TokenomicsPanel() {
               value={feeUnknown ? "pending" : `${cur.symbol}${yieldPerToken.toFixed(3)}`}
             />
             <Stat
-              label="Investor float"
+              label={offChain ? "Liquid float" : "Investor float"}
               value={`${investorFloatPct}%`}
-              tone={investorFloatPct < 20 ? "bad" : "neutral"}
+              tone={offChain ? "good" : investorFloatPct < 20 ? "bad" : "neutral"}
             />
             <Stat
               label="Total fees"
