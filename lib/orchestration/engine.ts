@@ -145,6 +145,12 @@ export function exportReport(): { filename: string; markdown: string } {
   return { filename, markdown: md };
 }
 
+// Per-stage deliverable text, used by the export-package builder to split each
+// agent's output into real files (contracts, code, legal docs, deploy plan).
+export function getStageOutputs(): { id: string; label: string; output: string }[] {
+  return STAGES.map((s) => ({ id: s.id, label: s.label, output: STATE.stages[s.id]?.output || "" }));
+}
+
 export function reset(): RunState {
   approvalResolve = null;
   STATE = blank();

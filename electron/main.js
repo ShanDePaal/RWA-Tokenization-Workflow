@@ -202,6 +202,26 @@ ipcMain.handle("save-file", async (_e, { defaultName, content }) => {
   }
 });
 
+// Save the export package (.zip) — binary, so decode the base64 to a Buffer.
+ipcMain.handle("save-zip", async (_e, { defaultName, base64 }) => {
+  const { canceled, filePath } = await dialog.showSaveDialog(win, {
+    title: "Save handover package",
+    defaultPath: path.join(app.getPath("documents"), defaultName || "tokenforge-package.zip"),
+    filters: [
+      { name: "Zip archive", extensions: ["zip"] },
+      { name: "All files", extensions: ["*"] },
+    ],
+  });
+  if (canceled || !filePath) return { ok: false, canceled: true };
+  try {
+    fs.writeFileSync(filePath, Buffer.from(base64, "base64"));
+    shell.showItemInFolder(filePath);
+    return { ok: true, path: filePath };
+  } catch (e) {
+    return { ok: false, error: String(e) };
+  }
+});
+
 app.whenReady().then(async () => {
   const cfg = loadConfig();
   log(`launch packaged=${app.isPackaged} name=${app.getName()} userData=${app.getPath("userData")} config=${CONFIG_PATH} exists=${fs.existsSync(CONFIG_PATH)} keyLen=${(cfg.apiKey || "").length} serverJs=${SERVER_JS} serverExists=${fs.existsSync(SERVER_JS)}`);

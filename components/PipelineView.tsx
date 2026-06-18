@@ -29,7 +29,10 @@ async function post(action: string) {
   return res.json();
 }
 
-type SaveApi = { saveFile?: (name: string, content: string) => Promise<{ ok: boolean; path?: string; canceled?: boolean }> };
+type SaveApi = {
+  saveFile?: (name: string, content: string) => Promise<{ ok: boolean; path?: string; canceled?: boolean }>;
+  saveZip?: (name: string, base64: string) => Promise<{ ok: boolean; path?: string; canceled?: boolean }>;
+};
 
 // Export the run report — native "save where you like" dialog in the desktop
 // app, browser download otherwise.
@@ -42,6 +45,26 @@ async function exportRun(): Promise<string> {
     return res.ok && res.path ? `Saved to ${res.path}` : "Could not save.";
   }
   const blob = new Blob([markdown], { type: "text/markdown" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  return `Downloaded ${filename}`;
+}
+
+// Export the full handover package as a .zip (report + contracts + frontend +
+// backend + legal PDFs + deployment). Same native-save / browser-download split.
+async function exportPackage(): Promise<string> {
+  const { filename, base64 } = await fetch("/api/export/package").then((r) => r.json());
+  const rwa = (window as unknown as { rwa?: SaveApi }).rwa;
+  if (rwa?.saveZip) {
+    const res = await rwa.saveZip(filename, base64);
+    if (res.canceled) return "";
+    return res.ok && res.path ? `Saved to ${res.path}` : "Could not save.";
+  }
+  const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+  const blob = new Blob([bytes], { type: "application/zip" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = filename;
@@ -113,13 +136,22 @@ export default function PipelineView() {
             {fmt(elapsed)}
           </div>
           {completed > 0 && (
-            <button
-              onClick={async () => { setExportMsg("Saving…"); setExportMsg(await exportRun()); }}
-              className="rounded-lg border border-border hover:border-border-light text-sm font-medium px-4 py-2 transition-colors"
-              title="Save the run report where you choose"
-            >
-              Export
-            </button>
+            <>
+              <button
+                onClick={async () => { setExportMsg("Saving…"); setExportMsg(await exportRun()); }}
+                className="rounded-lg border border-border hover:border-border-light text-sm font-medium px-4 py-2 transition-colors"
+                title="Save the run report (Markdown) where you choose"
+              >
+                Export report
+              </button>
+              <button
+                onClick={async () => { setExportMsg("Packaging…"); setExportMsg(await exportPackage()); }}
+                className="rounded-lg border border-border hover:border-border-light text-sm font-medium px-4 py-2 transition-colors"
+                title="Save the full handover package: contracts, legal PDFs, frontend, backend, deployment"
+              >
+                Export package (.zip)
+              </button>
+            </>
           )}
           {running ? (
             <button
