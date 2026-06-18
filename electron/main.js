@@ -29,6 +29,7 @@ const SERVER_JS = path.join(SERVER_DIR, "server.js");
 let serverProc = null;
 let win = null;
 let buildRoomWin = null;
+let replayWin = null;
 let port = 0;
 
 function loadConfig() {
@@ -178,6 +179,27 @@ ipcMain.handle("open-buildroom", () => {
   });
   buildRoomWin.on("closed", () => { buildRoomWin = null; });
   buildRoomWin.loadURL(`http://127.0.0.1:${port}/buildroom`);
+  return { ok: true };
+});
+
+// Open the Replay window — animates a saved completed run, no API calls.
+ipcMain.handle("open-replay", () => {
+  if (replayWin && !replayWin.isDestroyed()) {
+    replayWin.show();
+    replayWin.focus();
+    replayWin.reload(); // re-pull the latest saved snapshot
+    return { ok: true };
+  }
+  if (!port) return { ok: false, error: "server not ready" };
+  replayWin = new BrowserWindow({
+    width: 1280,
+    height: 860,
+    backgroundColor: "#000000",
+    title: "TokenForge — Replay",
+    webPreferences: { preload: path.join(__dirname, "preload.js") },
+  });
+  replayWin.on("closed", () => { replayWin = null; });
+  replayWin.loadURL(`http://127.0.0.1:${port}/replay`);
   return { ok: true };
 });
 

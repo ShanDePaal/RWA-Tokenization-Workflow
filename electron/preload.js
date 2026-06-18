@@ -7,4 +7,5 @@ contextBridge.exposeInMainWorld("rwa", {
   saveFile: (defaultName, content) => ipcRenderer.invoke("save-file", { defaultName, content }),
   saveZip: (defaultName, base64) => ipcRenderer.invoke("save-zip", { defaultName, base64 }),
   openBuildRoom: () => ipcRenderer.invoke("open-buildroom"),
+  openReplay: () => ipcRenderer.invoke("open-replay"),
 });

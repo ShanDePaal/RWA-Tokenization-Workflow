@@ -28,6 +28,15 @@ function openBuildRoom() {
   else window.open("/buildroom", "_blank", "width=1280,height=860");
 }
 
+// Snapshot the current run (if complete) then open the Replay window — animates
+// a saved run with no API calls. Great for demos.
+async function openReplay() {
+  try { await fetch("/api/replay", { method: "POST" }); } catch { /* ignore */ }
+  const bridge = (window as unknown as { rwa?: { openReplay?: () => void } }).rwa;
+  if (bridge?.openReplay) bridge.openReplay();
+  else window.open("/replay", "_blank", "width=1280,height=860");
+}
+
 export default function Dashboard() {
   const [tab, setTab] = useState<Tab>("pipeline");
   const [systemOpen, setSystemOpen] = useState(false);
@@ -72,6 +81,14 @@ export default function Dashboard() {
                 className="h-8 w-8 rounded-md text-muted hover:text-[#00ff7b] hover:bg-bg flex items-center justify-center transition-colors"
               >
                 <TerminalIcon />
+              </button>
+              <button
+                onClick={openReplay}
+                title="Replay last run (opens in a new window)"
+                aria-label="Replay"
+                className="h-8 w-8 rounded-md text-muted hover:text-[#f5a623] hover:bg-bg flex items-center justify-center transition-colors"
+              >
+                <PlayIcon />
               </button>
             </div>
           </div>
@@ -154,6 +171,15 @@ function TerminalIcon() {
     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <polyline points="4 17 10 11 4 5" />
       <line x1="12" y1="19" x2="20" y2="19" />
+    </svg>
+  );
+}
+
+function PlayIcon() {
+  return (
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="9" />
+      <polygon points="10 9 16 12 10 15 10 9" fill="currentColor" stroke="none" />
     </svg>
   );
 }
