@@ -33,7 +33,7 @@ async function post(action: string) {
   });
 }
 
-export default function AlertsPanel() {
+export default function AlertsPanel({ embedded }: { embedded?: boolean } = {}) {
   const [alerts, setAlerts] = useState<Alert[]>([]);
 
   const load = useCallback(async () => {
@@ -52,10 +52,12 @@ export default function AlertsPanel() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-lg font-semibold tracking-tight">Alerts</h2>
-        <p className="text-sm text-muted">Live flags from the Master Operations Manager.</p>
-      </div>
+      {!embedded && (
+        <div>
+          <h2 className="text-lg font-semibold tracking-tight">Alerts</h2>
+          <p className="text-sm text-muted">Live flags from the Master Operations Manager.</p>
+        </div>
+      )}
 
       <div className="rounded-xl border border-border bg-panel divide-y divide-border min-h-[120px]">
         {alerts.length === 0 ? (

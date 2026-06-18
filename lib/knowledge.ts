@@ -123,7 +123,12 @@ export const DOMAINS: Record<
   },
   tokenomics: {
     label: "Token economics & yield",
-    topics: ["RWA tokenomics real yield 2026", "tokenized real estate yield benchmarks"],
+    topics: [
+      "RWA tokenomics real yield 2026",
+      "tokenized real estate yield benchmarks",
+      "tokenized real estate platform fee benchmarks 2026",
+      "RWA tokenization platform fee structures",
+    ],
     seed: [
       {
         title: "Cross-chain pricing gaps of 1–3% on identical tokenized assets",

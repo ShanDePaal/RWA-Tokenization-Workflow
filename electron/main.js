@@ -28,6 +28,7 @@ const SERVER_JS = path.join(SERVER_DIR, "server.js");
 
 let serverProc = null;
 let win = null;
+let buildRoomWin = null;
 let port = 0;
 
 function loadConfig() {
@@ -158,6 +159,27 @@ ipcMain.handle("save-config", async (_e, data) => {
 
 ipcMain.handle("app-version", () => app.getVersion());
 ipcMain.handle("check-updates", () => { checkForUpdates(true); return { ok: true }; });
+
+// Open the Build Room in its own window (view-only live feed). Reuses the running
+// local server, so there's no second engine. Focuses the existing window if open.
+ipcMain.handle("open-buildroom", () => {
+  if (buildRoomWin && !buildRoomWin.isDestroyed()) {
+    buildRoomWin.show();
+    buildRoomWin.focus();
+    return { ok: true };
+  }
+  if (!port) return { ok: false, error: "server not ready" };
+  buildRoomWin = new BrowserWindow({
+    width: 1280,
+    height: 860,
+    backgroundColor: "#000000",
+    title: "TokenForge — Build Room",
+    webPreferences: { preload: path.join(__dirname, "preload.js") },
+  });
+  buildRoomWin.on("closed", () => { buildRoomWin = null; });
+  buildRoomWin.loadURL(`http://127.0.0.1:${port}/buildroom`);
+  return { ok: true };
+});
 
 // Save the exported run report to a location the user picks.
 ipcMain.handle("save-file", async (_e, { defaultName, content }) => {

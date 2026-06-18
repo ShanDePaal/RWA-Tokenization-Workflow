@@ -11,7 +11,9 @@ export type WorkflowInputs = {
   property: {
     name: string;
     type: string;
-    location: string;
+    city: string;
+    state: string;
+    currency: string;
     jurisdiction: string;
     valuation: number;
     annualIncome: number;
@@ -27,6 +29,7 @@ export type WorkflowInputs = {
     tokenPrice: number;
     annualRent: number;
     platformFeePct: number;
+    platformFeeUnknown: boolean;
     mgmtFeePct: number;
     ownerRetainPct: number;
   };
@@ -34,10 +37,12 @@ export type WorkflowInputs = {
 
 let INPUTS: WorkflowInputs = {
   property: {
-    name: "Greenhouse Business Park",
+    name: "",
     type: "Commercial",
-    location: "",
-    jurisdiction: "US — Delaware",
+    city: "",
+    state: "",
+    currency: "USD",
+    jurisdiction: "US",
     valuation: 5_000_000,
     annualIncome: 350_000,
     existingDebt: 0,
@@ -52,6 +57,7 @@ let INPUTS: WorkflowInputs = {
     tokenPrice: 5,
     annualRent: 350_000,
     platformFeePct: 2,
+    platformFeeUnknown: false,
     mgmtFeePct: 8,
     ownerRetainPct: 20,
   },

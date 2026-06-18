@@ -1,11 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import { JURISDICTIONS, US_STATES, currencyFor, formatMoney, isUS } from "@/lib/currency";
 
 type Property = {
   name: string;
   type: string;
-  location: string;
+  city: string;
+  state: string;
+  currency: string;
   jurisdiction: string;
   valuation: number;
   annualIncome: number;
@@ -20,8 +23,10 @@ type Property = {
 const DEFAULTS: Property = {
   name: "",
   type: "Commercial",
-  location: "",
-  jurisdiction: "US — Delaware",
+  city: "",
+  state: "",
+  currency: "USD",
+  jurisdiction: "US",
   valuation: 0,
   annualIncome: 0,
   ownership: "Sole owner",
@@ -34,7 +39,7 @@ const DEFAULTS: Property = {
 
 const SELECTS: Partial<Record<keyof Property, string[]>> = {
   type: ["Commercial", "Residential", "Mixed-use", "Industrial", "Retail"],
-  jurisdiction: ["US — Delaware", "US — Wyoming", "Cayman", "UAE — ADGM", "Singapore", "EU"],
+  jurisdiction: JURISDICTIONS,
   ownership: ["Sole owner", "Co-owned", "LLC", "Trust", "Existing SPV"],
   titleStatus: ["Clear", "Lien present", "Under dispute"],
   investorTarget: ["Retail", "Accredited", "Institutional", "Mixed tranches"],
@@ -128,6 +133,19 @@ export default function PropertyPanel() {
     setSaved(false);
   };
 
+  // Currency follows the jurisdiction; switching out of the US clears the state
+  // (which was a US-only dropdown selection).
+  const setJurisdiction = (j: string) => {
+    setP((prev) => ({
+      ...prev,
+      jurisdiction: j,
+      currency: currencyFor(j).code,
+      state: isUS(j) ? prev.state : "",
+    }));
+    setSaved(false);
+  };
+
+  const cur = currencyFor(p.jurisdiction);
   const capRate = p.valuation > 0 ? (p.annualIncome / p.valuation) * 100 : 0;
   const ltv = p.valuation > 0 ? (p.existingDebt / p.valuation) * 100 : 0;
 
@@ -157,13 +175,37 @@ export default function PropertyPanel() {
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2 rounded-xl border border-border bg-panel p-5 grid grid-cols-2 gap-4">
-          <Text label="Property name" value={p.name} onChange={set("name")} placeholder="Greenhouse Business Park" />
+          <Text label="Property name" value={p.name} onChange={set("name")} />
           <Select label="Type" value={p.type} options={SELECTS.type!} onChange={set("type")} />
-          <Text label="Location" value={p.location} onChange={set("location")} placeholder="City, State" />
-          <Select label="Jurisdiction" value={p.jurisdiction} options={SELECTS.jurisdiction!} onChange={set("jurisdiction")} />
-          <Num label="Valuation" value={p.valuation} onChange={set("valuation")} suffix="USD" />
-          <Num label="Annual income" value={p.annualIncome} onChange={set("annualIncome")} suffix="USD" />
-          <Num label="Existing debt" value={p.existingDebt} onChange={set("existingDebt")} suffix="USD" />
+          <Text label="City" value={p.city} onChange={set("city")} placeholder="City" />
+          {isUS(p.jurisdiction) ? (
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-muted-light">State</label>
+              <select
+                value={p.state}
+                onChange={(e) => set("state")(e.target.value)}
+                className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm outline-none focus:border-accent transition-colors"
+              >
+                <option value="" className="bg-bg">—</option>
+                {US_STATES.map((s) => (
+                  <option key={s} value={s} className="bg-bg">{s}</option>
+                ))}
+              </select>
+            </div>
+          ) : (
+            <Text label="State / Province" value={p.state} onChange={set("state")} placeholder="Optional" />
+          )}
+          <Select label="Jurisdiction" value={p.jurisdiction} options={SELECTS.jurisdiction!} onChange={setJurisdiction} />
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-muted-light">Currency</label>
+            <div className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm text-muted-light flex items-center justify-between">
+              <span>{cur.code}</span>
+              <span className="text-muted">{cur.symbol}</span>
+            </div>
+          </div>
+          <Num label="Valuation" value={p.valuation} onChange={set("valuation")} suffix={cur.code} />
+          <Num label="Annual income" value={p.annualIncome} onChange={set("annualIncome")} suffix={cur.code} />
+          <Num label="Existing debt" value={p.existingDebt} onChange={set("existingDebt")} suffix={cur.code} />
           <Select label="Ownership" value={p.ownership} options={SELECTS.ownership!} onChange={set("ownership")} />
           <Select label="Title status" value={p.titleStatus} options={SELECTS.titleStatus!} onChange={set("titleStatus")} />
           <Select label="Investor target" value={p.investorTarget} options={SELECTS.investorTarget!} onChange={set("investorTarget")} />
@@ -207,7 +249,7 @@ export default function PropertyPanel() {
             <div>
               <p className="text-[11px] text-muted">Equity value</p>
               <p className="text-lg font-semibold tabular-nums text-white">
-                ${Math.max(0, p.valuation - p.existingDebt).toLocaleString()}
+                {formatMoney(Math.max(0, p.valuation - p.existingDebt), p.jurisdiction)}
               </p>
             </div>
           </div>

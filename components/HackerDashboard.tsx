@@ -51,7 +51,7 @@ const DOT: Record<AgentStatus, string> = {
   failed: "bg-[#ff4d4f]",
 };
 
-export default function HackerDashboard() {
+export default function HackerDashboard({ viewOnly }: { viewOnly?: boolean } = {}) {
   const [state, setState] = useState<RunState | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -100,42 +100,50 @@ export default function HackerDashboard() {
         <span className="text-xs text-[#00ff7b]/70 tabular-nums">
           uptime <span className="text-[#00ff7b]">{fmt(elapsed)}</span>
         </span>
-        <div className="ml-auto flex gap-2">
-          {running ? (
-            <button
-              onClick={async () => setState(await post("reset"))}
-              className="text-xs border border-[#ff4d4f]/50 text-[#ff4d4f] rounded px-3 py-1 hover:bg-[#ff4d4f]/10 transition-colors"
-            >
-              ◼ stop
-            </button>
-          ) : state?.resumable ? (
-            <button
-              onClick={async () => setState(await post("resume"))}
-              className="text-xs border border-[#f5a623]/60 text-[#f5a623] rounded px-3 py-1 hover:bg-[#f5a623]/10 transition-colors"
-            >
-              ▶ resume
-            </button>
-          ) : (
-            <button
-              onClick={async () => { setElapsed(0); setState(await post("start")); }}
-              className="text-xs border border-[#0cce6b]/50 text-[#0cce6b] rounded px-3 py-1 hover:bg-[#0cce6b]/10 transition-colors"
-            >
-              ▶ start run
-            </button>
-          )}
-        </div>
+        {viewOnly ? (
+          <span className="ml-auto text-[11px] text-[#00ff7b]/40">view-only · control from Pipeline</span>
+        ) : (
+          <div className="ml-auto flex gap-2">
+            {running ? (
+              <button
+                onClick={async () => setState(await post("reset"))}
+                className="text-xs border border-[#ff4d4f]/50 text-[#ff4d4f] rounded px-3 py-1 hover:bg-[#ff4d4f]/10 transition-colors"
+              >
+                ◼ stop
+              </button>
+            ) : state?.resumable ? (
+              <button
+                onClick={async () => setState(await post("resume"))}
+                className="text-xs border border-[#f5a623]/60 text-[#f5a623] rounded px-3 py-1 hover:bg-[#f5a623]/10 transition-colors"
+              >
+                ▶ resume
+              </button>
+            ) : (
+              <button
+                onClick={async () => { setElapsed(0); setState(await post("start")); }}
+                className="text-xs border border-[#0cce6b]/50 text-[#0cce6b] rounded px-3 py-1 hover:bg-[#0cce6b]/10 transition-colors"
+              >
+                ▶ start run
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* approval gate */}
       {state?.phase === "awaiting-approval" && (
         <div className="rounded-lg border border-[#f5a623]/40 bg-[#f5a623]/10 term px-4 py-2 flex items-center justify-between">
           <span className="text-xs text-[#f5a623]">&gt; tokenization specialist awaiting operator approval…</span>
-          <button
-            onClick={async () => setState(await post("approve"))}
-            className="text-xs bg-[#f5a623] text-black rounded px-3 py-1 font-medium"
-          >
-            approve strategy
-          </button>
+          {viewOnly ? (
+            <span className="text-[11px] text-[#f5a623]/60">approve from Pipeline</span>
+          ) : (
+            <button
+              onClick={async () => setState(await post("approve"))}
+              className="text-xs bg-[#f5a623] text-black rounded px-3 py-1 font-medium"
+            >
+              approve strategy
+            </button>
+          )}
         </div>
       )}
 

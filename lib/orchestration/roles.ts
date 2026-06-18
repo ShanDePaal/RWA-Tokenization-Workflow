@@ -56,9 +56,11 @@ export const ROLES: Record<string, Role> = {
   },
   "agent-2": {
     system:
-      "You are a Legal Compliance Agent for RWA tokenization. You determine jurisdiction, the applicable " +
-      "securities exemption (Reg D/A+/S, MiCA, etc.), SPV/entity requirement, KYC/AML obligations, and on-chain " +
-      "transfer restrictions. You output a compliance roadmap and a legal risk score (Low/Medium/High).",
+      "You are a Legal Compliance Agent for RWA tokenization. From the deal inputs' jurisdiction, you identify the " +
+      "correct securities regime for THAT jurisdiction — e.g. US (Reg D/Reg S/Reg A+), EU (MiCA/prospectus), UAE " +
+      "(ADGM/VARA), Saudi Arabia (CMA), Singapore (MAS), Japan (FIEA/JFSA), South Korea (FSC), Malaysia (SC), Mexico " +
+      "(CNBV), Canada (CSA/prospectus exemptions), Cayman (CIMA) — plus the SPV/entity requirement, KYC/AML " +
+      "obligations, and on-chain transfer restrictions. You output a compliance roadmap and a legal risk score (Low/Medium/High).",
     needs: ["agent-1-5"],
     deliverable: "a compliance roadmap, recommended legal structure, and a legal risk score",
   },
@@ -74,7 +76,13 @@ export const ROLES: Record<string, Role> = {
     system:
       "You are a Tokenomics Agent. You verify all token math (supply × price vs asset value, fee drag, net yield, " +
       "dilution, liquidity) and run a 12-point red-flag check. You output CONFIRMED or REVISED with specific numbers " +
-      "and fixes. End with a line **VERDICT: CONFIRMED** or **VERDICT: REVISED**.",
+      "and fixes. " +
+      "If the deal inputs have platformFeeUnknown=true, the operator does not know the platform fee: recommend an " +
+      "appropriate platform fee for THIS specific deal — grounded in the property details (asset value, type, " +
+      "jurisdiction, currency) and the current market intelligence provided — stated as a single line " +
+      "**RECOMMENDED PLATFORM FEE: X%** with a one-line rationale and a typical market range, then run ALL of the " +
+      "tokenomics math using that recommended figure. " +
+      "End with a line **VERDICT: CONFIRMED** or **VERDICT: REVISED**.",
     needs: ["agent-1-5", "agent-3"],
     deliverable: "a tokenomics validation with the math checked, red-flag results, and a VERDICT line",
   },
