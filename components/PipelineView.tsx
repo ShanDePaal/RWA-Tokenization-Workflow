@@ -31,26 +31,35 @@ async function post(action: string, extra?: Record<string, unknown>) {
 
 type SaveApi = {
   saveFile?: (name: string, content: string) => Promise<{ ok: boolean; path?: string; canceled?: boolean }>;
+  savePdf?: (name: string, base64: string) => Promise<{ ok: boolean; path?: string; canceled?: boolean }>;
   saveZip?: (name: string, base64: string) => Promise<{ ok: boolean; path?: string; canceled?: boolean }>;
 };
 
-// Export the run report — native "save where you like" dialog in the desktop
-// app, browser download otherwise.
+// Export the final report — a synthesized PDF (executive summary, what was done,
+// key decisions + rationale, risks/commentary). Native "save where you like"
+// dialog in the desktop app, browser download otherwise.
 async function exportRun(): Promise<string> {
-  const { filename, markdown } = await fetch("/api/export").then((r) => r.json());
-  const rwa = (window as unknown as { rwa?: SaveApi }).rwa;
-  if (rwa?.saveFile) {
-    const res = await rwa.saveFile(filename, markdown);
-    if (res.canceled) return "";
-    return res.ok && res.path ? `Saved to ${res.path}` : "Could not save.";
+  try {
+    const res = await fetch("/api/export");
+    if (!res.ok) return "Could not build the report — try again.";
+    const { filename, base64 } = await res.json();
+    const rwa = (window as unknown as { rwa?: SaveApi }).rwa;
+    if (rwa?.savePdf) {
+      const r = await rwa.savePdf(filename, base64);
+      if (r.canceled) return "";
+      return r.ok && r.path ? `Saved to ${r.path}` : "Could not save.";
+    }
+    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    const blob = new Blob([bytes], { type: "application/pdf" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    return `Downloaded ${filename}`;
+  } catch {
+    return "Could not build the report — try again.";
   }
-  const blob = new Blob([markdown], { type: "text/markdown" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(a.href);
-  return `Downloaded ${filename}`;
 }
 
 // Export the full handover package as a .zip (report + contracts + frontend +
@@ -147,9 +156,9 @@ export default function PipelineView() {
           {completed > 0 && (
             <>
               <button
-                onClick={async () => { setExportMsg("Saving…"); setExportMsg(await exportRun()); }}
+                onClick={async () => { setExportMsg("Generating report — synthesizing, ~1 min…"); setExportMsg(await exportRun()); }}
                 className="rounded-lg border border-border hover:border-border-light text-sm font-medium px-4 py-2 transition-colors"
-                title="Save the run report (Markdown) where you choose"
+                title="Generate the final report as a PDF (executive summary, what was done, key decisions) and save it where you choose"
               >
                 Export report
               </button>

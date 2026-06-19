@@ -5,6 +5,7 @@
 import JSZip from "jszip";
 import { getInputs } from "./inputs";
 import { exportReport, getStageOutputs } from "./engine";
+import { buildReportPdf } from "./report";
 import * as memo from "./memo";
 import { extractSolFiles, extractCodeFiles } from "./pkg/extract";
 import { textToPdf } from "./pkg/pdf";
@@ -17,8 +18,16 @@ export async function buildExportPackage(): Promise<{ filename: string; base64: 
   const out = (id: string) => stages.find((s) => s.id === id)?.output?.trim() || "";
   const present: string[] = [];
 
-  // report/
-  zip.file("report/tokenization-run-report.md", exportReport().markdown);
+  // report/ — the synthesized narrative report as PDF, plus the raw agent
+  // outputs as a Markdown appendix so nothing is lost.
+  try {
+    const { base64 } = await buildReportPdf();
+    zip.file("report/tokenization-report.pdf", base64, { base64: true });
+    present.push("report/tokenization-report.pdf");
+  } catch {
+    /* PDF synthesis failed — the Markdown below still carries the full run */
+  }
+  zip.file("report/full-agent-outputs.md", exportReport().markdown);
 
   // deal memo — the distilled handoff state, human-readable
   if (memo.hasEntries()) {

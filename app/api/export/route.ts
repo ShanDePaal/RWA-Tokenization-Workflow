@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
-import { exportReport } from "@/lib/orchestration/engine";
+import { buildReportPdf } from "@/lib/orchestration/report";
 
+// The final handover report as a synthesized PDF ({ filename, base64 }); the
+// client saves it via the Electron native dialog or a browser download.
 export async function GET() {
-  return NextResponse.json(exportReport());
+  return NextResponse.json(await buildReportPdf());
 }

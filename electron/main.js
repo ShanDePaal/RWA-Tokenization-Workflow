@@ -224,6 +224,26 @@ ipcMain.handle("save-file", async (_e, { defaultName, content }) => {
   }
 });
 
+// Save the final report PDF — binary, so decode the base64 to a Buffer.
+ipcMain.handle("save-pdf", async (_e, { defaultName, base64 }) => {
+  const { canceled, filePath } = await dialog.showSaveDialog(win, {
+    title: "Save report",
+    defaultPath: path.join(app.getPath("documents"), defaultName || "tokenforge-report.pdf"),
+    filters: [
+      { name: "PDF", extensions: ["pdf"] },
+      { name: "All files", extensions: ["*"] },
+    ],
+  });
+  if (canceled || !filePath) return { ok: false, canceled: true };
+  try {
+    fs.writeFileSync(filePath, Buffer.from(base64, "base64"));
+    shell.showItemInFolder(filePath);
+    return { ok: true, path: filePath };
+  } catch (e) {
+    return { ok: false, error: String(e) };
+  }
+});
+
 // Save the export package (.zip) — binary, so decode the base64 to a Buffer.
 ipcMain.handle("save-zip", async (_e, { defaultName, base64 }) => {
   const { canceled, filePath } = await dialog.showSaveDialog(win, {
