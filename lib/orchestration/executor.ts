@@ -33,6 +33,16 @@ function client(): Anthropic {
   return new Anthropic({ maxRetries: 6 });
 }
 
+// Per-model output ceiling. "Unlimited tokens" in practice = the model's max
+// output, so every agent can emit its FULL deliverable — all six legal docs,
+// the complete contract/frontend/backend file sets — without truncating.
+// Opus 4.6/4.7/4.8 and Fable 5 cap at 128K output; Sonnet 4.6 and Haiku 4.5 at
+// 64K. Every stage streams (engine's runOneStage always passes onDelta), so
+// these large caps are timeout-safe.
+function maxTokensFor(model: string): number {
+  return /opus-4-[678]|fable-5/.test(model) ? 128000 : 64000;
+}
+
 // Adaptive thinking is supported on Opus 4.6+/Sonnet 4.6/Fable 5 but NOT on
 // Haiku 4.5 — sending it there 400s ("adaptive thinking is not supported on
 // this model"). Send the param only for models that accept it; omit otherwise.
@@ -153,17 +163,25 @@ export async function executeStage(
   // Supporting documents grounding — for the reasoning agents, not the code teams.
   const docs = role.team ? "" : getDocsContext();
   const docsBlock = docs ? `\n\n## Supporting documents (operator-uploaded)\n${docs}` : "";
+  // Heavy-output stages emit a large deliverable (the whole file set, or the
+  // 6-document legal pack / deploy scripts). They skip adaptive thinking —
+  // otherwise thinking eats the budget and the stage returns no text. Every
+  // stage is given its model's full output ceiling so it can finish all the
+  // documents in one pass; everything streams, so the big caps are timeout-safe.
+  const heavyOutput = role.team || stageId === "agent-3" || stageId === "agent-8";
+  // Document/code agents are told to emit the ENTIRE deliverable in full; the
+  // reasoning agents stay concise since their output is distilled into the Deal
+  // Memo for downstream agents (a terse "be concise" there is correct).
+  const guidance = heavyOutput
+    ? `Produce ${role.deliverable}. Be complete and exhaustive — emit the ENTIRE deliverable in full: ` +
+      `every document, contract, and file the deal needs, with NO abbreviation, summarizing, omission, ` +
+      `placeholder, or "…". Completeness of the full set is the priority over brevity.`
+    : `Produce ${role.deliverable}. Be concrete and concise — this output feeds downstream agents.`;
   const user =
     `${inputsBlock()}${contextBlock(stageId, role.needs, outputs)}${docsBlock}${knowledge}\n\n` +
-    `## Your task\nProduce ${role.deliverable}. Be concrete and concise — this output feeds ` +
-    `downstream agents.${extra ? `\n\n${extra}` : ""}`;
-  // Heavy-output stages emit a large deliverable (the whole file set, or the
-  // 6-document legal pack / deploy scripts). They get a bigger budget AND skip
-  // adaptive thinking — otherwise thinking eats the whole budget and the stage
-  // returns no text. Everything streams, so the bigger caps are timeout-safe.
-  const heavyOutput = role.team || stageId === "agent-3" || stageId === "agent-8";
-  const maxTokens = role.team ? 16000 : 12000;
-  return call(modelFor(stageId), role.system, user, maxTokens, onDelta, !heavyOutput);
+    `## Your task\n${guidance}${extra ? `\n\n${extra}` : ""}`;
+  const model = modelFor(stageId);
+  return call(model, role.system, user, maxTokensFor(model), onDelta, !heavyOutput);
 }
 
 // Compress a finished agent's deliverable into a short handoff note for the Deal
