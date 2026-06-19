@@ -102,6 +102,7 @@ function load(): RunState {
 
 let STATE: RunState = load();
 let approvalResolve: (() => void) | null = null;
+let revising = false; // a strategy revision is in flight at the gate
 
 // is there saved progress worth resuming?
 function hasResumableProgress(): boolean {
@@ -178,6 +179,7 @@ export function abort(): RunState {
 }
 
 export function approve(): RunState {
+  if (revising) return STATE; // don't proceed while a revision is mid-flight
   if (approvalResolve) {
     alert("success", label("agent-1-5"), "Strategy approved — proceeding to Legal + Business Dev.");
     STATE.phase = "running";
@@ -186,6 +188,49 @@ export function approve(): RunState {
     save(true);
   }
   return STATE;
+}
+
+// Operator feedback at the gate: re-run the Tokenization Specialist with the
+// requested adjustments and its previous strategy, then hold at the gate again
+// so the operator can adjust further or approve. Fire-and-forget — the dashboard
+// polls getState() to follow the revised strategy streaming in.
+export function revise(feedback: string): RunState {
+  const fb = (feedback || "").trim();
+  if (!fb) return STATE;
+  if (STATE.phase !== "awaiting-approval" || !approvalResolve) return STATE;
+  if (revising) return STATE;
+  revising = true;
+  const run = STATE.stages["agent-1-5"];
+  run.status = "running";
+  alert("info", label("agent-1-5"), "Revising the strategy from your feedback…");
+  save(true);
+  void doRevise(fb);
+  return STATE;
+}
+
+async function doRevise(fb: string): Promise<void> {
+  const id = "agent-1-5";
+  const run = STATE.stages[id];
+  const prev = run.output || "";
+  const live = (partial: string) => { run.output = partial; save(); };
+  try {
+    const extra =
+      `The operator reviewed your recommended strategy and requested these adjustments:\n\n${fb}\n\n` +
+      `Apply them and re-present the COMPLETE strategy: keep every part that was not called out, change what was ` +
+      `asked, and end with the full **Recommended structure** section and the one-line **RECOMMENDED STRATEGY:** ` +
+      `summary. Your previous version to revise:\n\n${prev}`;
+    const out = await executeStage(id, STATE.outputs, live, extra);
+    run.output = out;
+    STATE.outputs[id] = out;
+    run.status = "blocked";
+    alert("warning", label(id), "Revised strategy ready — review, adjust again, or approve.");
+  } catch (e) {
+    run.status = "blocked";
+    alert("danger", label(id), `Revision failed: ${(e as Error).message?.slice(0, 160) || "unknown error"}`);
+  } finally {
+    revising = false;
+    save(true);
+  }
 }
 
 // Continue an interrupted run: keep completed stages, re-run the rest.

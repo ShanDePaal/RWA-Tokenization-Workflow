@@ -20,11 +20,11 @@ type RunState = {
   resumable?: boolean;
 };
 
-async function post(action: string) {
+async function post(action: string, extra?: Record<string, unknown>) {
   const res = await fetch("/api/run", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action }),
+    body: JSON.stringify({ action, ...extra }),
   });
   return res.json();
 }
@@ -84,6 +84,7 @@ export default function PipelineView() {
   const [state, setState] = useState<RunState | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const [exportMsg, setExportMsg] = useState("");
+  const [feedback, setFeedback] = useState("");
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const load = useCallback(async () => {
@@ -121,6 +122,8 @@ export default function PipelineView() {
     (s) => s.id !== "agent-0" && stages[s.id]?.status === "complete"
   ).length;
   const running = state?.phase === "running" || state?.phase === "awaiting-approval";
+  // a strategy revision is streaming back at the gate
+  const reviseBusy = state?.phase === "awaiting-approval" && stages["agent-1-5"]?.status === "running";
 
   return (
     <div className="space-y-6">
@@ -205,18 +208,46 @@ export default function PipelineView() {
         </div>
       )}
 
-      {/* approval gate banner */}
+      {/* approval gate — approve as-is, or describe adjustments and the Specialist revises */}
       {state?.phase === "awaiting-approval" && (
-        <div className="rounded-xl border border-warning/40 bg-warning/10 p-4 flex items-center justify-between gap-4">
+        <div className="rounded-xl border border-warning/40 bg-warning/10 p-4 space-y-3">
           <p className="text-sm text-warning">
             Tokenization Specialist is awaiting your approval to proceed to Legal + Business Dev.
+            Expand its row below to read the strategy — then approve it, or describe any adjustments
+            and it will revise the whole strategy for you.
           </p>
-          <button
-            onClick={async () => setState(await post("approve"))}
-            className="rounded-lg bg-warning hover:opacity-90 text-black text-sm font-medium px-4 py-2 transition-opacity"
-          >
-            Approve strategy
-          </button>
+          <textarea
+            value={feedback}
+            onChange={(e) => setFeedback(e.target.value)}
+            rows={3}
+            disabled={reviseBusy}
+            placeholder="Optional — describe any changes: token standard, chain, fees, investor terms, raise target, governance, deal structure… The Specialist applies them and re-presents the full strategy. You can adjust as many times as you like before approving."
+            className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm text-white outline-none focus:border-warning transition-colors resize-none disabled:opacity-50"
+          />
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              onClick={async () => {
+                if (!feedback.trim()) return;
+                const s = await post("revise", { feedback });
+                setState(s);
+                setFeedback("");
+              }}
+              disabled={reviseBusy || !feedback.trim()}
+              className="rounded-lg border border-warning/60 text-warning hover:bg-warning/10 text-sm font-medium px-4 py-2 transition-colors disabled:opacity-40"
+            >
+              {reviseBusy ? "Revising…" : "Request changes"}
+            </button>
+            <button
+              onClick={async () => setState(await post("approve"))}
+              disabled={reviseBusy}
+              className="rounded-lg bg-warning hover:opacity-90 text-black text-sm font-medium px-4 py-2 transition-opacity disabled:opacity-40"
+            >
+              Approve strategy
+            </button>
+            <span className="text-[11px] text-muted">
+              {reviseBusy ? "Reworking the strategy — watch it stream in the Specialist row." : "Adjust as many times as needed before approving."}
+            </span>
+          </div>
         </div>
       )}
 
