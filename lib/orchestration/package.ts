@@ -68,8 +68,14 @@ export async function buildExportPackage(): Promise<{ filename: string; base64: 
   for (const [id, file, title] of legalDocs) {
     const text = out(id);
     if (!text) continue;
-    zip.file(`legal/${file}.pdf`, await textToPdf(title, text));
-    present.push(`legal/${file}.pdf`);
+    try {
+      zip.file(`legal/${file}.pdf`, await textToPdf(title, text));
+      present.push(`legal/${file}.pdf`);
+    } catch {
+      // never let one un-renderable doc sink the whole package — fall back to md
+      zip.file(`legal/${file}.md`, `# ${title}\n\n${text}\n`);
+      present.push(`legal/${file}.md (PDF render failed — included as Markdown)`);
+    }
   }
 
   // deployment/

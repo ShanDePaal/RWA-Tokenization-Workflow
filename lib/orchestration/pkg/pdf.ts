@@ -12,7 +12,28 @@ const MAX_W = PAGE_W - MARGIN * 2;
 
 function clean(line: string): string {
   // strip inline markdown markers that we can't style inline
-  return line.replace(/\*\*/g, "").replace(/`/g, "").replace(/^\s*[-*]\s+/, "• ");
+  return line.replace(/\*\*/g, "").replace(/`/g, "").replace(/^\s*[-*]\s+/, "- ");
+}
+
+// pdf-lib's StandardFonts use WinAnsi encoding and throw on any character they
+// can't represent — check marks, arrows, emoji, etc., which the agents emit
+// freely. Map the common ones to ASCII and drop anything still outside the safe
+// range, so one stray glyph can't 500 the whole export package.
+function pdfSafe(s: string): string {
+  return s
+    .replace(/[‘’‚′‵]/g, "'")          // ' ' ‚ ′ ‵
+    .replace(/[“”„″]/g, '"')                // " " „ ″
+    .replace(/[‐-―−]/g, "-")                     // ‐ ‑ ‒ – — ― −
+    .replace(/…/g, "...")                                   // …
+    .replace(/[•‧●◦⁃]/g, "-")           // • ‧ ● ◦ ⁃
+    .replace(/[→⇒➡➔]/g, "->")               // → ⇒ ➡ ➔
+    .replace(/[←⇐]/g, "<-")                            // ← ⇐
+    .replace(/[✓✔✅]/g, "[x]")                    // ✓ ✔ ✅
+    .replace(/[✗✘❌✖]/g, "[ ]")             // ✗ ✘ ❌ ✖
+    .replace(/[     ]/g, " ")          // nbsp + thin spaces
+    .replace(/[​-‍﻿]/g, "")                       // zero-width chars
+    // strip anything still outside tab/newlines + WinAnsi-safe Latin-1 range
+    .replace(/[^\t\n\r\x20-\x7E\xA0-\xFF]/g, "");
 }
 
 function wrap(text: string, font: PDFFont, size: number): string[] {
@@ -47,7 +68,7 @@ export async function textToPdf(title: string, body: string): Promise<Uint8Array
 
   const draw = (text: string, size: number, useBold: boolean) => {
     const f = useBold ? bold : font;
-    for (const ln of wrap(text, f, size)) {
+    for (const ln of wrap(pdfSafe(text), f, size)) {
       const lh = size * 1.45;
       if (y - lh < MARGIN) {
         page = doc.addPage([PAGE_W, PAGE_H]);

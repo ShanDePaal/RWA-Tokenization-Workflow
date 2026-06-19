@@ -56,21 +56,27 @@ async function exportRun(): Promise<string> {
 // Export the full handover package as a .zip (report + contracts + frontend +
 // backend + legal PDFs + deployment). Same native-save / browser-download split.
 async function exportPackage(): Promise<string> {
-  const { filename, base64 } = await fetch("/api/export/package").then((r) => r.json());
-  const rwa = (window as unknown as { rwa?: SaveApi }).rwa;
-  if (rwa?.saveZip) {
-    const res = await rwa.saveZip(filename, base64);
-    if (res.canceled) return "";
-    return res.ok && res.path ? `Saved to ${res.path}` : "Could not save.";
+  try {
+    const res = await fetch("/api/export/package");
+    if (!res.ok) return "Could not build the package — try again.";
+    const { filename, base64 } = await res.json();
+    const rwa = (window as unknown as { rwa?: SaveApi }).rwa;
+    if (rwa?.saveZip) {
+      const r = await rwa.saveZip(filename, base64);
+      if (r.canceled) return "";
+      return r.ok && r.path ? `Saved to ${r.path}` : "Could not save.";
+    }
+    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    const blob = new Blob([bytes], { type: "application/zip" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    return `Downloaded ${filename}`;
+  } catch {
+    return "Could not build the package — try again.";
   }
-  const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
-  const blob = new Blob([bytes], { type: "application/zip" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(a.href);
-  return `Downloaded ${filename}`;
 }
 
 function fmt(sec: number) {
