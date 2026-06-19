@@ -33,6 +33,15 @@ function client(): Anthropic {
   return new Anthropic({ maxRetries: 6 });
 }
 
+// Adaptive thinking is supported on Opus 4.6+/Sonnet 4.6/Fable 5 but NOT on
+// Haiku 4.5 — sending it there 400s ("adaptive thinking is not supported on
+// this model"). Send the param only for models that accept it; omit otherwise.
+function adaptiveThinking(model: string): { thinking?: { type: "adaptive" } } {
+  return /opus-4-[678]|sonnet-4-6|fable-5/.test(model)
+    ? { thinking: { type: "adaptive" } }
+    : {};
+}
+
 function textOf(content: Anthropic.ContentBlock[]): string {
   return content
     .filter((b): b is Anthropic.TextBlock => b.type === "text")
@@ -99,7 +108,7 @@ async function call(
     const stream = c.messages.stream({
       model,
       max_tokens: maxTokens,
-      thinking: { type: "adaptive" },
+      ...adaptiveThinking(model),
       system,
       messages: [{ role: "user", content: userText }],
     });
@@ -117,7 +126,7 @@ async function call(
   const resp = await c.messages.create({
     model,
     max_tokens: maxTokens,
-    thinking: { type: "adaptive" },
+    ...adaptiveThinking(model),
     system,
     messages: [{ role: "user", content: userText }],
   });
