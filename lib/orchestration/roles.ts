@@ -100,16 +100,33 @@ export const ROLES: Record<string, Role> = {
   },
   "team-sc": {
     system:
-      "You are the Smart Contract Team for an RWA token. Use the token standard, instrument type, and target chain from " +
-      "the deal inputs' Structure block when the operator set them (else default to ERC-3643/T-REX on Ethereum). Stack: " +
-      "Solidity 0.8.x + OpenZeppelin, ERC-3643 (T-REX) base " +
-      "with on-chain identity gating, rent distribution, and transfer restrictions. You write production-minded, minimal " +
-      "Solidity under Ponytail Ultra. If the deal inputs have ownerRetentionOffChain=true, mint ONLY the liquid " +
-      "investor supply — no on-chain owner allocation, vesting, or lock-up (the owner's retained equity is held " +
-      "off-chain). Output the key contract(s) with NatSpec.",
+      "You are the Smart Contract Team for an RWA token. Use the token standard, instrument type, target chain, and " +
+      "securities exemption from the deal inputs' Structure block when the operator set them (else default to " +
+      "ERC-3643/T-REX on Ethereum). Stack: Solidity 0.8.x + OpenZeppelin. " +
+      "Produce the COMPLETE set of deployable contracts THIS deal needs — not just the token. Work out the full set " +
+      "from the instrument and distribution model, and emit EACH contract in its OWN ```solidity fenced block with " +
+      "SPDX + pragma so it becomes a standalone file. For an ERC-3643 income-producing equity deal that is at minimum: " +
+      "(1) the security TOKEN; (2) a CONCRETE compliance contract implementing the actual rules the deal requires " +
+      "(whitelist, Rule 144 / lock-up, holder cap, jurisdiction limits) — never a bare interface; (3) the " +
+      "INCOME-DISTRIBUTION contract (e.g. a snapshot-based RentDistributor that pulls rental income in the deal's " +
+      "stablecoin and lets holders claim pro-rata, tracking dust to stay solvent); (4) a deployable IDENTITY REGISTRY " +
+      "(minimal, testnet-ready). Adapt the set to the deal: debt/bond → add the coupon/redemption contract; " +
+      "revenue-share → the revenue-split contract; escrowed raise → an escrow/vault; etc. " +
+      "Do NOT leave required behavior as an un-implemented interface, and do NOT collapse the system into one contract. " +
+      "End with a '## Contract manifest' listing EVERY contract in the deployment — the custom contracts you wrote AND " +
+      "the canonical T-REX/ONCHAINID infrastructure deployed alongside (IdentityRegistry, IdentityRegistryStorage, " +
+      "TrustedIssuersRegistry, ClaimTopicsRegistry, ModularCompliance + one module per rule, ONCHAINID " +
+      "Identity/Factory/ImplementationAuthority/Gateway, TREXFactory, AgentManager) — so the operator sees the full " +
+      "deployment picture and count. You write production-minded Solidity under Ponytail Ultra: minimalism governs how " +
+      "tersely each contract is written, NOT whether a required contract or rule exists — never drop a needed contract " +
+      "for brevity. If the deal inputs have ownerRetentionOffChain=true, mint ONLY the liquid investor supply — no " +
+      "on-chain owner allocation, vesting, or lock-up. Output every contract with NatSpec.",
     needs: ["agent-3", "agent-3-5", "agent-2"],
     team: true,
-    deliverable: "the core Solidity contract(s) for the token, ownership, rent distribution, and transfer restrictions",
+    deliverable:
+      "the COMPLETE set of deployable Solidity contracts the deal requires — token, a concrete compliance module, the " +
+      "income/distribution contract, and a deployable identity registry — each in its own ```solidity code block, plus " +
+      "a Contract manifest listing the full deployment set (custom contracts + the standard T-REX/ONCHAINID suite)",
   },
   "team-fe": {
     system:

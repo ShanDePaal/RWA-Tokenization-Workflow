@@ -152,7 +152,11 @@ export async function executeStage(
     `${inputsBlock()}${contextBlock(stageId, role.needs, outputs)}${docsBlock}${knowledge}\n\n` +
     `## Your task\nProduce ${role.deliverable}. Be concrete and concise — this output feeds ` +
     `downstream agents.${extra ? `\n\n${extra}` : ""}`;
-  return call(modelFor(stageId), role.system, user, 6000, onDelta);
+  // Code teams emit multiple full files (the SC team now produces the whole
+  // deployable contract set), so they need a much larger output budget than the
+  // reasoning agents. They always stream, so the bigger cap is timeout-safe.
+  const maxTokens = role.team ? 16000 : 6000;
+  return call(modelFor(stageId), role.system, user, maxTokens, onDelta);
 }
 
 // Compress a finished agent's deliverable into a short handoff note for the Deal
