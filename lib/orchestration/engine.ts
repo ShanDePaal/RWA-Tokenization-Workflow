@@ -334,6 +334,15 @@ async function runOneStage(s: Stage): Promise<void> {
         if ((STATE.phase as RunState["phase"]) === "aborted") return;
       }
     }
+    // An empty deliverable is a failure, not a completion (e.g. the model spent
+    // its budget on thinking and returned no text). Flag it so the run pauses and
+    // Resume re-runs just this stage rather than shipping an empty doc downstream.
+    if (!run.output || !run.output.trim()) {
+      run.status = "failed";
+      alert("danger", s.label, "Produced no output — Resume to re-run this stage.");
+      save(true);
+      return;
+    }
     // Distill this deliverable into the rolling Deal Memo BEFORE marking the
     // stage complete, so a dependent that becomes eligible the instant this
     // status flips reads the compact note rather than racing ahead and falling

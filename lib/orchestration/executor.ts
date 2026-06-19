@@ -152,10 +152,11 @@ export async function executeStage(
     `${inputsBlock()}${contextBlock(stageId, role.needs, outputs)}${docsBlock}${knowledge}\n\n` +
     `## Your task\nProduce ${role.deliverable}. Be concrete and concise — this output feeds ` +
     `downstream agents.${extra ? `\n\n${extra}` : ""}`;
-  // Code teams emit multiple full files (the SC team now produces the whole
-  // deployable contract set), so they need a much larger output budget than the
-  // reasoning agents. They always stream, so the bigger cap is timeout-safe.
-  const maxTokens = role.team ? 16000 : 6000;
+  // Generous output budgets: code teams emit the whole file set, and the
+  // document agents (legal SPV/PPM/subscription drafts, deployment scripts) are
+  // long — a tight cap made them spend the budget on thinking and return empty.
+  // Everything streams, so the bigger caps are timeout-safe.
+  const maxTokens = role.team ? 16000 : 12000;
   return call(modelFor(stageId), role.system, user, maxTokens, onDelta);
 }
 

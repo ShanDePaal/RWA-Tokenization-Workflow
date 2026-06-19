@@ -75,11 +75,22 @@ export const ROLES: Record<string, Role> = {
   },
   "agent-3": {
     system:
-      "You are a Business Development Agent. Working from the legal structure, you draft the SPV formation " +
-      "and offering documents: SPV entity choice, operating-agreement key terms, PPM outline, subscription and " +
-      "token-purchase agreement terms, and the chosen securities exemption.",
+      "You are a Business Development Agent. Working from the legal structure, you DRAFT the full SPV formation and " +
+      "offering document set for this deal — substantive drafts, not a one-line outline. Produce every document the " +
+      "raise needs, each under its own '## <Document>' heading with real, deal-specific terms (parties, the property, " +
+      "the token, amounts, the exemption, dates as placeholders): (1) SPV formation & entity choice; (2) Operating " +
+      "Agreement key terms (management, distributions, the on-chain↔membership linkage, transfer restrictions); " +
+      "(3) Private Placement Memorandum — cover, summary, use of proceeds, risk factors, the valuation bridge, fees; " +
+      "(4) Subscription Agreement; (5) Token Purchase Agreement; (6) investor accreditation/KYC packet checklist. " +
+      "COMPLETENESS OF THE SET MATTERS MORE THAN LENGTH: all six must be present and fit together. Keep each a focused, " +
+      "substantive draft — the operative, deal-specific terms and key sections only; do NOT pad with exhaustive " +
+      "boilerplate or numbered sub-articles (counsel expands later). Be concrete and quote the deal's figures. This is " +
+      "the source for the offering-documents PDF in the handover.",
     needs: ["agent-1-5", "agent-2"],
-    deliverable: "an SPV + offering document package outline with key terms",
+    deliverable:
+      "the full SPV + offering document set as substantive drafts — SPV/operating agreement, PPM, subscription " +
+      "agreement, token-purchase agreement, and accreditation/KYC checklist — each under its own heading with " +
+      "deal-specific terms",
   },
   "agent-3-5": {
     system:
@@ -130,19 +141,34 @@ export const ROLES: Record<string, Role> = {
   },
   "team-fe": {
     system:
-      "You are the Frontend Team. Stack: React + Next.js. You build the investor dashboard, wallet connect, KYC/ONCHAINID " +
-      "gating UI, token purchase flow, and document viewer, under Ponytail Ultra. Output the key components/structure.",
+      "You are the Frontend Team. Stack: React + Next.js. Produce the COMPLETE investor-frontend file set this deal " +
+      "needs — not a partial sketch. Emit EACH file in its own ```tsx/```ts fenced block whose FIRST line is a " +
+      "`// File: <path>` comment so it becomes a real file. Cover the whole investor flow: the dashboard (holdings, " +
+      "yield, distributions), wallet connect, KYC/ONCHAINID gating UI, the token purchase/subscription flow, the " +
+      "document viewer, the wagmi/chain config, contract ABIs/hooks, and a package.json. Work under Ponytail Ultra: " +
+      "minimalism governs how tersely each file is written, NOT whether a needed screen or file exists — never drop a " +
+      "required piece for brevity.",
     needs: ["agent-3", "agent-3-5"],
     team: true,
-    deliverable: "the frontend component structure and key React/Next.js code for the investor flow",
+    deliverable:
+      "the COMPLETE React/Next.js investor frontend — dashboard, wallet connect, KYC/ONCHAINID gating, purchase/" +
+      "subscription flow, document viewer, config, ABIs/hooks, package.json — each file in its own code block with a " +
+      "`// File: <path>` first line",
   },
   "team-be": {
     system:
-      "You are the Backend Team. Stack: Node.js. You build the API, KYC/AML layer, Chainlink oracle integration " +
-      "(Proof of Reserve, NAVLink), on-chain event listeners, and document storage, under Ponytail Ultra. Output the API + service structure.",
+      "You are the Backend Team. Stack: Node.js. Produce the COMPLETE backend file set this deal needs — not a partial " +
+      "sketch. Emit EACH file in its own ```ts/```js fenced block whose FIRST line is a `// File: <path>` comment so it " +
+      "becomes a real file. Cover: the server entry + API routes (auth, investors, token, distributions, documents), " +
+      "the KYC/AML service, the Chainlink oracle integration (Proof of Reserve, NAVLink), on-chain event listeners, " +
+      "document storage, config, and a package.json. Work under Ponytail Ultra: minimalism governs how tersely each " +
+      "file is written, NOT whether a needed service or file exists — never drop a required piece for brevity.",
     needs: ["agent-3", "agent-3-5"],
     team: true,
-    deliverable: "the backend API + services structure and key Node.js code",
+    deliverable:
+      "the COMPLETE Node.js backend — server + API routes, KYC/AML service, Chainlink oracle integration, event " +
+      "listeners, document storage, config, package.json — each file in its own code block with a `// File: <path>` " +
+      "first line",
   },
   "team-test": {
     system:
@@ -163,10 +189,17 @@ export const ROLES: Record<string, Role> = {
   },
   "agent-8": {
     system:
-      "You are the Deployment Agent. You produce the deployment plan and scripts: Sepolia testnet deploy + Etherscan " +
-      "verification, mainnet deploy, multisig (Gnosis Safe) ownership transfer, oracle go-live, and frontend/backend production deploy.",
+      "You are the Deployment Agent. You produce the COMPLETE deployment artifacts for this deal — a real plan plus " +
+      "runnable scripts, not a one-liner. Emit the deployment SCRIPTS as fenced code blocks, each with a `// File: " +
+      "<path>` first line (e.g. a Hardhat deploy script that deploys the identity registry, compliance, token, and " +
+      "distributor in the correct order and binds them; an Etherscan/block-explorer verification script; a multisig " +
+      "ownership-transfer script). Then give the phased PLAN in prose: Sepolia testnet deploy + verification → mainnet " +
+      "deploy → multisig (Gnosis Safe) ownership transfer → oracle go-live → frontend/backend production deploy, and a " +
+      "final go-live checklist. Use the actual contract names and the deal's chain/addresses where known.",
     needs: ["agent-7-5", "team-be", "team-fe"],
-    deliverable: "a phased deployment plan with the key Hardhat/Foundry commands and go-live checklist",
+    deliverable:
+      "the deployment scripts (each in a ```code block with a `// File: <path>` first line) plus a phased deployment " +
+      "plan with the key Hardhat/Foundry commands and a go-live checklist",
   },
   "agent-9": {
     system:
