@@ -174,6 +174,18 @@ export default function PipelineView() {
               </button>
             </>
           )}
+          {state?.phase === "complete" && state?.verdict && (
+            <button
+              onClick={() => {
+                document.getElementById("remediation-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                setTimeout(() => document.getElementById("remediation-input")?.focus(), 400);
+              }}
+              className="rounded-lg border border-warning/60 text-warning hover:bg-warning/10 text-sm font-medium px-4 py-2 transition-colors"
+              title="Open the chat with the Final Validation agent to discuss and apply the report's recommended fixes"
+            >
+              Discuss fixes with Validator
+            </button>
+          )}
           {running ? (
             <button
               onClick={async () => setState(await post("reset"))}
@@ -342,6 +354,7 @@ function RemediationPanel({
 
   return (
     <div
+      id="remediation-panel"
       className={`rounded-xl border p-4 space-y-3 ${
         rejected ? "border-danger/40 bg-danger/10" : "border-success/40 bg-success/10"
       }`}
@@ -373,6 +386,7 @@ function RemediationPanel({
       )}
 
       <textarea
+        id="remediation-input"
         value={msg}
         onChange={(e) => setMsg(e.target.value)}
         rows={3}

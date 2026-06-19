@@ -27,6 +27,11 @@ const SYSTEM =
   "cap, whitelist), the smart-contract set, and the audit outcome.\n" +
   "## Risks & commentary — the caveats that matter: legal/market/technical risks, anything an investor or operator " +
   "must know, and overall readiness.\n" +
+  "## Recommendations to perfect the tokenization — concrete, prioritized actions to take this deal from its current " +
+  "state to investor-ready and validator-approved. DERIVE them primarily from the Final Validation agent's verdict and " +
+  "red flags, plus the tokenomics and legal findings. Each item: a **bold action** then 1-2 sentences of exactly what " +
+  "to change and why it matters. Order by impact — blocking issues first. If the validation verdict is APPROVED, give " +
+  "polish/enhancement recommendations that make an already-sound deal stronger instead.\n" +
   "## Deliverables — what the handover package contains (contracts, legal docs, frontend, backend, deployment plan).\n" +
   "Be specific: quote concrete figures (valuation, token supply/price, fees, yield, lock-up, holder cap) from the " +
   "source. Do NOT invent anything not present in the source. Keep it tight and readable — favour clarity over length.";
@@ -43,8 +48,14 @@ async function narrativeMarkdown(): Promise<string> {
   const memoMd = memo.hasEntries() ? memo.renderMarkdown() : "";
   // The report needs each stage's reasoning and decisions, not its raw code —
   // strip fenced code blocks and cap length so synthesis stays fast.
-  const trim = (t: string) => t.replace(/```[\s\S]*?```/g, "\n[code omitted — see contracts/ and src in the package]\n").slice(0, 6000);
-  const source = stages.map((s) => `### ${s.label}\n${trim(s.output)}`).join("\n\n");
+  const stripCode = (t: string) => t.replace(/```[\s\S]*?```/g, "\n[code omitted — see contracts/ and src in the package]\n");
+  const trim = (t: string) => stripCode(t).slice(0, 6000);
+  // The Final Validation agent's findings drive the Recommendations section — keep
+  // its output in full (its required-fixes list sits at the very end and must not
+  // be truncated by the length cap).
+  const source = stages
+    .map((s) => `### ${s.label}\n${s.id === "agent-9" ? stripCode(s.output) : trim(s.output)}`)
+    .join("\n\n");
   const user =
     `## Deal inputs\n${dealBlock}\n\n` +
     (memoMd ? `## Distilled deal memo\n${memoMd}\n\n` : "") +
@@ -58,7 +69,7 @@ async function narrativeMarkdown(): Promise<string> {
     // synthesis can't trip the non-streaming timeout guard.
     const stream = c.messages.stream({
       model: process.env.REPORT_MODEL || "claude-sonnet-4-6",
-      max_tokens: 8000,
+      max_tokens: 12000,
       system: SYSTEM,
       messages: [{ role: "user", content: user }],
     });
