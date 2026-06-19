@@ -11,6 +11,7 @@ type StageRun = {
   output?: string;
   note?: string;
 };
+type ChatTurn = { role: "operator" | "validator"; text: string; at: number };
 type RunState = {
   id: string | null;
   startedAt: number | null;
@@ -18,6 +19,8 @@ type RunState = {
   stages: Record<string, StageRun>;
   live?: boolean;
   resumable?: boolean;
+  verdict?: "APPROVED" | "REJECTED" | null;
+  remediation?: { messages: ChatTurn[] };
 };
 
 async function post(action: string, extra?: Record<string, unknown>) {
@@ -266,6 +269,11 @@ export default function PipelineView() {
         </div>
       )}
 
+      {/* remediation — discuss the validation verdict, then apply fixes & re-run */}
+      {state?.phase === "complete" && state.verdict && (
+        <RemediationPanel state={state} setState={setState} reload={load} />
+      )}
+
       <div className="space-y-2">
         {PIPELINE.filter((s) => s.id !== "agent-0").map((s) => (
           <AgentRow
@@ -274,6 +282,120 @@ export default function PipelineView() {
             run={stages[s.id] || { status: "pending", startedAt: null, completedAt: null, loops: 0 }}
           />
         ))}
+      </div>
+    </div>
+  );
+}
+
+// After a run completes, the operator can chat with the Final Validation agent
+// about its red flags, then auto-route the agreed fixes back to the relevant
+// agents and re-run. Mirrors the approval-gate panel above.
+function RemediationPanel({
+  state,
+  setState,
+  reload,
+}: {
+  state: RunState;
+  setState: (s: RunState) => void;
+  reload: () => Promise<void>;
+}) {
+  const [msg, setMsg] = useState("");
+  const [thinking, setThinking] = useState(false);
+  const [applying, setApplying] = useState(false);
+  const [planMsg, setPlanMsg] = useState("");
+  const messages = state.remediation?.messages || [];
+  const rejected = state.verdict === "REJECTED";
+
+  const send = async () => {
+    const text = msg.trim();
+    if (!text || thinking || applying) return;
+    setMsg("");
+    setThinking(true);
+    try {
+      await post("discuss", { message: text });
+      await reload();
+    } finally {
+      setThinking(false);
+    }
+  };
+
+  const apply = async () => {
+    if (applying || thinking) return;
+    setApplying(true);
+    setPlanMsg("Building the fix plan and re-running the affected stages…");
+    try {
+      const res = (await post("applyRemediation")) as {
+        state?: RunState;
+        plan?: { summary: string };
+        error?: string;
+      };
+      if (res.error) {
+        setPlanMsg(res.error);
+        return;
+      }
+      if (res.state) setState(res.state);
+      setPlanMsg(res.plan?.summary || "Applied — re-running the affected stages.");
+    } finally {
+      setApplying(false);
+    }
+  };
+
+  return (
+    <div
+      className={`rounded-xl border p-4 space-y-3 ${
+        rejected ? "border-danger/40 bg-danger/10" : "border-success/40 bg-success/10"
+      }`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className={`text-sm font-medium ${rejected ? "text-danger" : "text-success"}`}>
+          Final Validation: {state.verdict}
+        </p>
+        <span className="text-[11px] text-muted">
+          Discuss the red flags with the validator, then apply the fixes and it re-runs the affected agents.
+        </span>
+      </div>
+
+      {messages.length > 0 && (
+        <div className="rounded-lg border border-border bg-bg p-3 max-h-80 overflow-y-auto space-y-3">
+          {messages.map((t, i) => (
+            <div key={i} className="text-[12px] leading-relaxed">
+              <span
+                className={`text-[10px] uppercase tracking-wider mr-2 ${
+                  t.role === "operator" ? "text-accent" : "text-warning"
+                }`}
+              >
+                {t.role === "operator" ? "You" : "Validator"}
+              </span>
+              <span className="whitespace-pre-wrap text-muted-light">{t.text}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <textarea
+        value={msg}
+        onChange={(e) => setMsg(e.target.value)}
+        rows={3}
+        disabled={thinking || applying}
+        placeholder="Ask the validator about a red flag, or say how you want to fix it (e.g. 'reprice to 36 tokens and move distributions to quarterly')…"
+        className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm text-white outline-none focus:border-accent transition-colors resize-none disabled:opacity-50"
+      />
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          onClick={send}
+          disabled={thinking || applying || !msg.trim()}
+          className="rounded-lg border border-border hover:border-border-light text-sm font-medium px-4 py-2 transition-colors disabled:opacity-40"
+        >
+          {thinking ? "Validator is thinking…" : "Send to validator"}
+        </button>
+        <button
+          onClick={apply}
+          disabled={thinking || applying}
+          className="rounded-lg bg-accent hover:bg-accent-hover text-white text-sm font-medium px-4 py-2 transition-colors disabled:opacity-40"
+        >
+          {applying ? "Applying…" : "Apply fixes & re-run"}
+        </button>
+        {planMsg && <span className="text-[11px] text-muted">{planMsg}</span>}
       </div>
     </div>
   );

@@ -7,6 +7,7 @@ import { getInputs } from "./inputs";
 import { getDocsContext } from "./docs";
 import { getSettings } from "./settings";
 import { getEntry as getMemoEntry } from "./memo";
+import * as remediation from "./remediation";
 import { refreshAgentKnowledge } from "@/lib/knowledge";
 
 // Edges where the downstream agent needs the FULL upstream output, not a
@@ -231,4 +232,174 @@ export async function auditWork(
   }
   // If the auditor didn't return clean JSON, treat as clean to avoid infinite loops.
   return { clean: true, summary: "audit passed (unstructured response)" };
+}
+
+// --- Remediation: discuss the validation verdict + build the fix plan ----------
+
+// A multi-turn variant of call(): takes a full message array (the operator↔validator
+// conversation). Always streams under the hood so long replies are timeout-safe.
+async function callConversation(
+  model: string,
+  system: string,
+  messages: Anthropic.MessageParam[],
+  maxTokens: number,
+  onDelta?: (full: string) => void
+): Promise<string> {
+  const c = client();
+  const stream = c.messages.stream({ model, max_tokens: maxTokens, system, messages });
+  let acc = "";
+  if (onDelta) {
+    for await (const event of stream) {
+      if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
+        acc += event.delta.text;
+        onDelta(acc);
+      }
+    }
+  }
+  const final = await stream.finalMessage();
+  if (final.stop_reason === "refusal") return "_(the validator declined to respond)_";
+  return textOf(final.content);
+}
+
+// The upstream deliverables agent-9 flagged — given to it as review context.
+const REVIEW_INPUTS = ["agent-2", "agent-3", "agent-3-5", "team-sc", "agent-8"];
+
+function reviewContext(outputs: Record<string, string>): string {
+  const parts: string[] = [];
+  if (outputs["agent-9"]) parts.push(`### Your validation report\n${outputs["agent-9"]}`);
+  for (const id of REVIEW_INPUTS) {
+    if (outputs[id]) parts.push(`### Upstream output — ${id}\n${outputs[id]}`);
+  }
+  return parts.join("\n\n");
+}
+
+// Seed the conversation with the deal + the run material under review, then replay
+// the stored operator↔validator turns.
+function remediationMessages(outputs: Record<string, string>): Anthropic.MessageParam[] {
+  const seedUser =
+    `## Deal inputs\n${inputsBlock()}\n\n## Run material under review\n${reviewContext(outputs)}\n\n` +
+    `Let's work through how to fix the red flags from your validation.`;
+  const convo = remediation.getRemediation().messages;
+  return [
+    { role: "user", content: seedUser },
+    { role: "assistant", content: "Understood — I have my validation report and the upstream outputs in front of me. What would you like to work through?" },
+    ...convo.map((t) => ({
+      role: (t.role === "operator" ? "user" : "assistant") as "user" | "assistant",
+      content: t.text,
+    })),
+  ];
+}
+
+// Chat turn: agent-9 (Final Validation) discusses its red flags with the operator.
+// Reads the stored conversation (the latest operator turn is already appended by
+// the engine), so it just produces the next validator reply.
+export async function discussValidation(
+  outputs: Record<string, string>,
+  onDelta?: (full: string) => void
+): Promise<string> {
+  const role = ROLES["agent-9"];
+  const system =
+    `${role.system}\n\n` +
+    `You have just completed the validation above and are now in a REMEDIATION REVIEW with the ` +
+    `operator. Discuss your red flags plainly, answer questions, and help them decide concrete, ` +
+    `specific fixes — numbers, chain, distribution cadence, entity type, evidence to produce. Be ` +
+    `direct and practical; do NOT restate the whole report each turn. When the operator is ready ` +
+    `to apply fixes, a separate step will ask you for a structured plan — you don't need JSON here.`;
+  const model = modelFor("agent-9");
+  return callConversation(model, system, remediationMessages(outputs), maxTokensFor(model), onDelta);
+}
+
+export type RemediationPlan = {
+  inputChanges: Record<string, Record<string, unknown>>;
+  directives: Record<string, string>;
+  restartFrom: string;
+  summary: string;
+};
+
+// Earliest stage (in pipeline order) touched by the plan. Input changes flow into
+// every agent's prompt but most meaningfully from the strategy agent down.
+function earliestAffected(
+  inputChanges: RemediationPlan["inputChanges"],
+  directives: Record<string, string>
+): string {
+  const order = Object.keys(ROLES);
+  const affected = new Set<string>(Object.keys(directives));
+  if (Object.keys(inputChanges).length) affected.add("agent-1-5");
+  const first = order.find((id) => affected.has(id));
+  return first ?? "agent-3-5";
+}
+
+// Convert the remediation conversation into a structured, validated fix plan:
+// concrete deal-input changes where a decision maps to a field, plus per-agent
+// directives for everything else, and the earliest stage to restart from.
+export async function buildRemediationPlan(
+  outputs: Record<string, string>
+): Promise<RemediationPlan> {
+  const role = ROLES["agent-9"];
+  const stageIds = Object.keys(ROLES);
+  const inp = getInputs();
+  const fields = {
+    property: Object.keys(inp.property),
+    tokenomics: Object.keys(inp.tokenomics),
+    structure: Object.keys(inp.structure),
+  };
+  const system =
+    `${role.system}\n\n` +
+    `Convert the remediation discussion into a STRUCTURED FIX PLAN that will be applied ` +
+    `automatically before the pipeline re-runs. Output ONLY a JSON object, no prose, no code fence:\n` +
+    `{"inputChanges":{"property":{},"tokenomics":{},"structure":{}},` +
+    `"directives":{"<stageId>":"<imperative instruction for that agent on re-run>"},` +
+    `"restartFrom":"<stageId>","summary":"<2-3 sentence plain summary of what changes and why>"}\n` +
+    `Rules:\n` +
+    `- Put a deal-input change in inputChanges ONLY when a decision maps to one of these fields ` +
+    `(omit empty groups). property: ${fields.property.join(", ")}; tokenomics: ${fields.tokenomics.join(", ")}; ` +
+    `structure: ${fields.structure.join(", ")}. Use correct types (numbers for numeric fields).\n` +
+    `- Put everything that ISN'T a simple input field (appraisals to obtain, audit to confirm, ` +
+    `deploy ordering, off-chain evidence, chain/cadence rationale) as a directive on the agent ` +
+    `responsible. Valid stageIds: ${stageIds.join(", ")}.\n` +
+    `- restartFrom = the earliest agent affected by any change, so downstream agents regenerate ` +
+    `from corrected upstream work. Only include changes the operator actually agreed to.`;
+  const messages = [
+    ...remediationMessages(outputs),
+    { role: "user" as const, content: "Now output the structured fix plan as a single JSON object per your instructions." },
+  ];
+  const raw = await callConversation(modelFor("agent-9"), system, messages, 4000);
+
+  let parsed: Record<string, unknown> = {};
+  const start = raw.indexOf("{");
+  const end = raw.lastIndexOf("}");
+  if (start >= 0 && end > start) {
+    try { parsed = JSON.parse(raw.slice(start, end + 1)); } catch { /* leave empty */ }
+  }
+
+  const inputChanges: RemediationPlan["inputChanges"] = {};
+  const pIn = (parsed.inputChanges || {}) as Record<string, unknown>;
+  for (const grp of ["property", "tokenomics", "structure"] as const) {
+    const incoming = pIn[grp];
+    if (incoming && typeof incoming === "object") {
+      const allowed = new Set(fields[grp]);
+      const clean: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(incoming as Record<string, unknown>)) {
+        if (allowed.has(k)) clean[k] = v;
+      }
+      if (Object.keys(clean).length) inputChanges[grp] = clean;
+    }
+  }
+
+  const directives: Record<string, string> = {};
+  const pDir = (parsed.directives || {}) as Record<string, unknown>;
+  for (const [k, v] of Object.entries(pDir)) {
+    if (stageIds.includes(k) && typeof v === "string" && v.trim()) directives[k] = v;
+  }
+
+  const restartFrom =
+    typeof parsed.restartFrom === "string" && stageIds.includes(parsed.restartFrom)
+      ? parsed.restartFrom
+      : earliestAffected(inputChanges, directives);
+  const summary =
+    typeof parsed.summary === "string" && parsed.summary.trim()
+      ? parsed.summary
+      : "Applying the agreed fixes and re-running the affected stages.";
+
+  return { inputChanges, directives, restartFrom, summary };
 }

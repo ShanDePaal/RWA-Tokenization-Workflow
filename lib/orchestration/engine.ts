@@ -7,11 +7,19 @@
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { PIPELINE, AgentStatus, Stage } from "@/lib/agents";
-import { executeStage, auditWork, distillOutput } from "./executor";
+import {
+  executeStage,
+  auditWork,
+  distillOutput,
+  discussValidation,
+  buildRemediationPlan,
+  RemediationPlan,
+} from "./executor";
 import { getSettings } from "./settings";
-import { getInputs } from "./inputs";
+import { getInputs, setInputs } from "./inputs";
 import { dataFile } from "./datadir";
 import * as memo from "./memo";
+import * as remediation from "./remediation";
 import { hasClaude } from "@/lib/claude";
 
 // the parallel coding teams (Test Team is not one of these)
@@ -121,8 +129,42 @@ function depsMet(id: string): boolean {
   return (DEPS[id] || []).every((d) => STATE.stages[d].status === "complete");
 }
 
-export function getState(): RunState & { resumable: boolean } {
-  return { ...STATE, resumable: hasResumableProgress() };
+// startId plus every stage that transitively depends on it (fixpoint over DEPS).
+// Used to scope a remediation re-run: changing one stage invalidates everything
+// downstream of it, but leaves independent upstream work intact.
+function dependentsOf(startId: string): Set<string> {
+  const out = new Set<string>([startId]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const [id, deps] of Object.entries(DEPS)) {
+      if (!out.has(id) && deps.some((d) => out.has(d))) {
+        out.add(id);
+        grew = true;
+      }
+    }
+  }
+  return out;
+}
+
+// The Final Validation agent's verdict, parsed from its "FINAL: APPROVED/REJECTED" line.
+function parseVerdict(): "APPROVED" | "REJECTED" | null {
+  const out = STATE.stages["agent-9"]?.output || "";
+  const m = out.match(/FINAL:\s*\*{0,2}\s*(APPROVED|REJECTED)/i);
+  return m ? (m[1].toUpperCase() as "APPROVED" | "REJECTED") : null;
+}
+
+export function getState(): RunState & {
+  resumable: boolean;
+  verdict: "APPROVED" | "REJECTED" | null;
+  remediation: { messages: remediation.ChatTurn[] };
+} {
+  return {
+    ...STATE,
+    resumable: hasResumableProgress(),
+    verdict: parseVerdict(),
+    remediation: { messages: remediation.getRemediation().messages },
+  };
 }
 
 // Assemble a human-readable report of the run (deal inputs + every agent's
@@ -162,6 +204,7 @@ export function reset(): RunState {
   approvalResolve = null;
   STATE = blank();
   memo.clearAll(); // fresh run → fresh Deal Memo
+  remediation.clearAll(); // fresh run → drop any remediation chat + directives
   save(true); // clears the checkpoint
   return STATE;
 }
@@ -264,6 +307,83 @@ export function resume(): RunState {
   return STATE;
 }
 
+// Remediation chat: send the operator's message to the Final Validation agent and
+// return the updated transcript. Awaits the full reply (streamed internally), so the
+// caller shows a "validator is thinking" state meanwhile.
+export async function discuss(message: string): Promise<{ messages: remediation.ChatTurn[] }> {
+  const msg = (message || "").trim();
+  if (!msg) return { messages: remediation.getRemediation().messages };
+  remediation.addOperatorTurn(msg);
+  if (!hasClaude()) {
+    remediation.addValidatorTurn("_(no API key set — cannot reach the validator)_");
+    return { messages: remediation.getRemediation().messages };
+  }
+  try {
+    const reply = await discussValidation(STATE.outputs);
+    remediation.addValidatorTurn(reply);
+  } catch (e) {
+    remediation.addValidatorTurn(`_(could not reach the validator: ${(e as Error).message?.slice(0, 140) || "error"})_`);
+  }
+  return { messages: remediation.getRemediation().messages };
+}
+
+// Apply the agreed fixes: ask the validator for a structured plan, patch the deal
+// inputs, store per-agent directives, reset the affected stage + its dependents,
+// and re-run the pipeline so the validator re-validates the corrected work.
+export async function applyRemediation(): Promise<{
+  state: ReturnType<typeof getState>;
+  plan: RemediationPlan | null;
+  error?: string;
+}> {
+  if (STATE.phase === "running") return { state: getState(), plan: null, error: "A run is already in progress." };
+  if (!hasClaude()) {
+    alert("danger", "Master Operations Manager", "No API key — cannot apply remediation.");
+    return { state: getState(), plan: null, error: "No API key." };
+  }
+  if (!STATE.stages["agent-9"]?.output) {
+    return { state: getState(), plan: null, error: "Run the pipeline to a verdict before remediating." };
+  }
+  STATE.live = true;
+  let plan: RemediationPlan;
+  try {
+    plan = await buildRemediationPlan(STATE.outputs);
+  } catch (e) {
+    const error = `Could not build the fix plan: ${(e as Error).message?.slice(0, 140) || "error"}`;
+    alert("danger", "Master Operations Manager", error);
+    return { state: getState(), plan: null, error };
+  }
+  if (Object.keys(plan.inputChanges).length) {
+    setInputs(plan.inputChanges as Parameters<typeof setInputs>[0]);
+  }
+  remediation.setDirectives(plan.directives);
+
+  const affected = dependentsOf(plan.restartFrom);
+  const rerun: string[] = [];
+  for (const s of STAGES) {
+    if (!affected.has(s.id)) continue;
+    const run = STATE.stages[s.id];
+    run.status = "pending";
+    run.startedAt = null;
+    run.completedAt = null;
+    run.loops = 0;
+    delete run.output;
+    delete run.note;
+    rerun.push(s.id);
+  }
+  memo.clearEntries(rerun);
+  approvalResolve = null;
+  STATE.phase = "running";
+  if (!STATE.startedAt) STATE.startedAt = Date.now();
+  alert(
+    "info",
+    "Master Operations Manager",
+    `Remediation applied — re-running ${rerun.length} stage(s) from ${label(plan.restartFrom)}. ${plan.summary}`
+  );
+  save(true);
+  void drivePipeline();
+  return { state: getState(), plan };
+}
+
 export function start(): RunState {
   reset();
   STATE.id = `run_${Date.now().toString(36)}`;
@@ -295,9 +415,16 @@ async function runOneStage(s: Stage): Promise<void> {
   save(true);
   // live-stream the agent's output into run.output; throttled-save as it grows
   const live = (partial: string) => { run.output = partial; save(); };
+  // a remediation directive (set by applyRemediation) is injected into this agent's
+  // first-pass prompt so the re-run incorporates the operator's agreed fixes
+  const directive = remediation.getDirective(s.id);
+  const fix = directive
+    ? `OPERATOR REMEDIATION DIRECTIVE (from the validation review): ${directive}\n\n` +
+      `Apply this directive and reproduce your full deliverable accordingly.`
+    : undefined;
   try {
     if (s.team) {
-      let work = await executeStage(s.id, STATE.outputs, live);
+      let work = await executeStage(s.id, STATE.outputs, live, fix);
       let clean = false;
       let summary = "";
       while (!clean && run.loops < AUDIT_CAP && STATE.phase === "running") {
@@ -321,7 +448,7 @@ async function runOneStage(s: Stage): Promise<void> {
       run.note = summary;
       STATE.outputs[s.id] = work;
     } else {
-      const out = await executeStage(s.id, STATE.outputs, live);
+      const out = await executeStage(s.id, STATE.outputs, live, fix);
       run.output = out;
       STATE.outputs[s.id] = out;
       if (s.humanGate) {
@@ -398,6 +525,7 @@ async function drivePipeline(): Promise<void> {
   }
   if (STAGES.every((s) => STATE.stages[s.id].status === "complete")) {
     STATE.phase = "complete";
+    remediation.clearDirectives(); // re-run done — directives consumed, don't leak into a later resume
     alert("success", label("agent-9"), "All stages complete. System is production-ready.");
   } else if (STAGES.some((s) => STATE.stages[s.id].status === "failed")) {
     // Interrupted (e.g. out of API credits). Progress is saved — Resume to
