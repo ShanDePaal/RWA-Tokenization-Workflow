@@ -99,16 +99,21 @@ async function call(
   system: string,
   userText: string,
   maxTokens = 6000,
-  onDelta?: (full: string) => void
+  onDelta?: (full: string) => void,
+  think = true
 ): Promise<string> {
   const c = client();
+  // Heavy-output stages (code teams, long document drafts) disable thinking:
+  // with a fixed token budget, adaptive thinking can consume the whole budget
+  // and the call returns NO text. The budget must go entirely to the deliverable.
+  const thinkingParam = think ? adaptiveThinking(model) : {};
   // Stream when a delta callback is provided (powers the live "build room"
   // screens); otherwise a plain request.
   if (onDelta) {
     const stream = c.messages.stream({
       model,
       max_tokens: maxTokens,
-      ...adaptiveThinking(model),
+      ...thinkingParam,
       system,
       messages: [{ role: "user", content: userText }],
     });
@@ -126,7 +131,7 @@ async function call(
   const resp = await c.messages.create({
     model,
     max_tokens: maxTokens,
-    ...adaptiveThinking(model),
+    ...thinkingParam,
     system,
     messages: [{ role: "user", content: userText }],
   });
@@ -152,12 +157,13 @@ export async function executeStage(
     `${inputsBlock()}${contextBlock(stageId, role.needs, outputs)}${docsBlock}${knowledge}\n\n` +
     `## Your task\nProduce ${role.deliverable}. Be concrete and concise — this output feeds ` +
     `downstream agents.${extra ? `\n\n${extra}` : ""}`;
-  // Generous output budgets: code teams emit the whole file set, and the
-  // document agents (legal SPV/PPM/subscription drafts, deployment scripts) are
-  // long — a tight cap made them spend the budget on thinking and return empty.
-  // Everything streams, so the bigger caps are timeout-safe.
+  // Heavy-output stages emit a large deliverable (the whole file set, or the
+  // 6-document legal pack / deploy scripts). They get a bigger budget AND skip
+  // adaptive thinking — otherwise thinking eats the whole budget and the stage
+  // returns no text. Everything streams, so the bigger caps are timeout-safe.
+  const heavyOutput = role.team || stageId === "agent-3" || stageId === "agent-8";
   const maxTokens = role.team ? 16000 : 12000;
-  return call(modelFor(stageId), role.system, user, maxTokens, onDelta);
+  return call(modelFor(stageId), role.system, user, maxTokens, onDelta, !heavyOutput);
 }
 
 // Compress a finished agent's deliverable into a short handoff note for the Deal
